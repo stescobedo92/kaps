@@ -42,12 +42,24 @@ pub fn validate_password(password: &str) -> Result<(), KapsError> {
 pub fn encrypt_directory(input_dir: &Path, output_dir: &Path, password: &str) -> Result<(), KapsError> {
     validate_password(password)?;
 
+    // The vault salt lives in `.salt`; a source file with that name would overwrite it
+    // and make the whole vault impossible to decrypt.
+    if input_dir.join(SALT_FILE).exists() {
+        return Err(KapsError::FileFormat(format!("source folder contains a reserved file name: {SALT_FILE}")));
+    }
+
     fs::create_dir_all(output_dir).context("Failed to create output directory")?;
 
     let salt = generate_salt(output_dir)?;
     let key = derive_key(password, &salt);
 
-    process_directory(input_dir, output_dir, |plaintext, iv| perform_encryption(plaintext, &key, iv), Some(salt))
+    process_directory(input_dir, output_dir, |plaintext| {
+        let mut iv = [0u8; IV_LENGTH];
+        rand::thread_rng().try_fill_bytes(&mut iv).context("Failed to generate IV")?;
+        let mut out = iv.to_vec();
+        out.extend(perform_encryption(plaintext, &key, &iv)?);
+        Ok(out)
+    }, Some(salt))
 }
 
 /// Decrypts directory recursively
@@ -55,7 +67,13 @@ pub fn decrypt_directory(input_dir: &Path, output_dir: &Path, password: &str) ->
     let salt = read_salt(input_dir)?;
     let key = derive_key(password, &salt);
 
-    process_directory(input_dir, output_dir, |ciphertext, iv| perform_decryption(ciphertext, &key, iv),None)
+    process_directory(input_dir, output_dir, |data| {
+        // Each file is stored as IV || ciphertext.
+        let (iv, ciphertext) = data
+            .split_first_chunk::<IV_LENGTH>()
+            .ok_or_else(|| KapsError::FileFormat("encrypted file is shorter than its IV".into()))?;
+        perform_decryption(ciphertext, &key, iv)
+    }, None)
 }
 
 // -- Internal implementation details --
@@ -76,7 +94,7 @@ fn derive_key(password: &str, salt: &[u8]) -> [u8; KEY_LENGTH] {
     key
 }
 
-fn process_directory<F>(input_dir: &Path, output_dir: &Path, crypto_op: F, salt: Option<[u8; SALT_LENGTH]>) -> Result<(), KapsError> where F: Fn(&[u8], &[u8; IV_LENGTH]) -> Result<Vec<u8>, KapsError>,
+fn process_directory<F>(input_dir: &Path, output_dir: &Path, crypto_op: F, salt: Option<[u8; SALT_LENGTH]>) -> Result<(), KapsError> where F: Fn(&[u8]) -> Result<Vec<u8>, KapsError>,
 {
     for entry in WalkDir::new(input_dir) {
         let entry = entry.context("Failed to read directory entry")?;
@@ -93,19 +111,15 @@ fn process_directory<F>(input_dir: &Path, output_dir: &Path, crypto_op: F, salt:
     Ok(())
 }
 
-fn process_file<F>(input_path: &Path,output_path: &Path,crypto_op: &F) -> Result<(), KapsError> where F: Fn(&[u8], &[u8; IV_LENGTH]) -> Result<Vec<u8>, KapsError>,
+fn process_file<F>(input_path: &Path,output_path: &Path,crypto_op: &F) -> Result<(), KapsError> where F: Fn(&[u8]) -> Result<Vec<u8>, KapsError>,
 {
-    let mut iv = [0u8; IV_LENGTH];
-    rand::thread_rng().try_fill_bytes(&mut iv).context("Failed to generate IV")?;
-
     let mut input_file = File::open(input_path).context("Failed to open input file")?;
     let mut buffer = Vec::new();
     input_file.read_to_end(&mut buffer).context("Failed to read input file")?;
 
-    let processed_data = crypto_op(&buffer, &iv).context("Crypto operation failed")?;
+    let processed_data = crypto_op(&buffer).context("Crypto operation failed")?;
 
     let mut output_file = File::create(output_path).context("Failed to create output file")?;
-    output_file.write_all(&iv).context("Failed to write IV")?;
     output_file.write_all(&processed_data).context("Failed to write processed data")?;
 
     Ok(())

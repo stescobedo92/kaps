@@ -231,7 +231,7 @@ impl Vault {
             let replaced = found.dirs.contains(rel) || ancestors(rel).any(|a| found.files.contains_key(a));
             // A folder that became a link was skipped, not deleted: keep its backup.
             let skipped = found.skipped.iter().any(|s| s == rel || ancestors(rel).any(|a| a == s));
-            let list = if replaced || renamed(rel) || (options.delete && !skipped) {
+            let list = if replaced || (!skipped && (options.delete || renamed(rel))) {
                 &mut report.removed
             } else {
                 &mut report.missing

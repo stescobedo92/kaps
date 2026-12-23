@@ -203,3 +203,17 @@ fn renaming_only_the_capitals_of_a_folder_keeps_the_new_version() {
     assert_eq!(d.read("out/docs/report"), b"the new version");
     assert_eq!(d.read("out/docs/other"), b"new file");
 }
+
+#[test]
+fn a_folder_that_became_a_link_to_another_one_is_not_a_renamed_folder() {
+    let d = setup();
+    d.write("src/photos/1.jpg", "photo");
+    d.write("src/album/1.jpg", "another picture");
+    sync(&d, &[]).ok();
+    fs::remove_dir_all(d.path("src/photos")).unwrap();
+    link_dir(&d.path("src/album"), &d.path("src/photos"));
+    for options in [&[][..], &["--delete"]] {
+        let v = sync(&d, options).ok().json();
+        assert_eq!((&v["removed"], &v["missing"][0]), (&0.into(), &"photos/1.jpg".into()), "{options:?}");
+    }
+}

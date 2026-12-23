@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+PackageIdentifier: stescobedo92.kaps
+PackageVersion: 0.2.0
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: kaps.exe
+  PortableCommandAlias: kaps
+Commands:
+- kaps
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/stescobedo92/kaps/releases/download/v0.2.0/kaps-x86_64-pc-windows-msvc.zip
+  InstallerSha256: 3FD61DAC11B83439C12B6D20FF929EF312DFE150C7577D2221054015DE3F3F98
+ManifestType: installer
+ManifestVersion: 1.10.0

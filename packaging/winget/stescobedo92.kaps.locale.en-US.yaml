@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: stescobedo92.kaps
+PackageVersion: 0.2.0
+PackageLocale: en-US
+Publisher: Sergio Triana Escobedo
+PublisherUrl: https://github.com/stescobedo92
+PublisherSupportUrl: https://github.com/stescobedo92/kaps/issues
+PackageName: KAPS
+PackageUrl: https://stescobedo92.github.io/kaps/
+License: MIT
+ShortDescription: Encrypt files and folders, keep them in sync and share them safely
+Moniker: kaps
+Tags:
+- backup
+- cli
+- encryption
+- secrets
+ReleaseNotesUrl: https://github.com/stescobedo92/kaps/releases/tag/v0.2.0
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

@@ -83,3 +83,34 @@ fn key_files_are_private() {
     let mode = std::fs::metadata(d.path("ana")).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
 }
+
+#[test]
+fn a_secret_key_given_by_mistake_is_never_shown() {
+    let d = Dir::new();
+    let key = d.s("me.key");
+    kaps(&["keygen", "-o", &key]).ok();
+    let file = d.write("a", "x");
+    let secret = String::from_utf8(d.read("me.key")).unwrap();
+    let secret = secret.lines().find(|l| l.starts_with("kaps-secret-")).unwrap().to_owned();
+    for args in [["-r", &secret], ["-R", &key]] {
+        for json in [&[][..], &["--json"]] {
+            let input = ["encrypt", "-i", file.to_str().unwrap(), "-o", &d.s("a.kaps")];
+            let out = kaps(&[&input[..], &args, json].concat()).fails(2);
+            let shown = out.stderr.clone() + &out.text();
+            assert!(!shown.contains(&secret[..20]), "{shown}");
+            assert!(shown.contains("secret key"), "{shown}");
+        }
+    }
+}
+
+#[test]
+fn removing_access_warns_about_what_was_already_open() {
+    let d = Dir::new();
+    d.write("src/a", "x");
+    let public: Vec<_> =
+        ["one", "two"].map(|k| kaps(&["keygen", "-o", &d.s(k)]).ok().text().trim().to_owned()).into();
+    kaps(&["encrypt", "-i", &d.s("src"), "-o", &d.s("vault"), "-r", &public[0], "-r", &public[1]]).ok();
+    let id = d.s("one");
+    let out = kaps(&["recipients", "remove", "-i", &d.s("vault"), "-r", &public[1], "--identity", &id]).ok();
+    assert!(out.stderr.contains("create a new vault"), "{}", out.stderr);
+}

@@ -1,6 +1,9 @@
 //! X25519 key pairs, in a text form that is easy to copy and catches typing mistakes.
 use super::random;
-use crate::error::{KapsError, Result};
+use crate::{
+    error::{KapsError, Result},
+    fsutil::printable,
+};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use sha2::{Digest, Sha256};
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -45,8 +48,16 @@ impl Identity {
 
 impl Recipient {
     pub fn parse(text: &str) -> Result<Self> {
-        decode(PUBLIC_PREFIX, text.trim()).map(Self).ok_or_else(|| {
-            KapsError::usage(format!("'{}' is not a valid public key ({PUBLIC_PREFIX}...)", text.trim()))
+        let text = text.trim();
+        decode(PUBLIC_PREFIX, text).map(Self).ok_or_else(|| {
+            // Only repeat what looks public: it could be a secret given by mistake.
+            KapsError::usage(if text.starts_with(SECRET_PREFIX) {
+                format!("this is a secret key; use its public key, which starts with {PUBLIC_PREFIX}")
+            } else if text.starts_with(PUBLIC_PREFIX) {
+                format!("'{}' is not a valid public key", printable(text))
+            } else {
+                format!("this is not a public key; they start with {PUBLIC_PREFIX}")
+            })
         })
     }
 

@@ -293,7 +293,7 @@ pub fn rekey(args: RekeyArgs, ui: &Ui) -> Result<()> {
     edit_header(&args.open, ui, |header, key| {
         header.set_password(key, &replacement_password(args.new_password_file.as_deref())?)
     })?;
-    ui.done("password changed; older copies still open with the previous one", json!({}));
+    ui.done("password changed; if somebody else knew the old one, create a new vault instead", json!({}));
     Ok(())
 }
 
@@ -328,6 +328,10 @@ pub fn recipients(command: RecipientsCommand, ui: &Ui) -> Result<()> {
             false => header.remove_recipient(key, r),
         })
     })?;
+    if !add {
+        // The data keeps its key, which whoever had access may have saved.
+        ui.warn("whoever had access may have kept it; if that matters, decrypt this and create a new vault");
+    }
     let done = if add { "added" } else { "removed" };
     let keys: Vec<_> = keys.iter().map(ToString::to_string).collect();
     ui.done(&format!("{} {done}", keys.join(", ")), json!({ done: keys }));

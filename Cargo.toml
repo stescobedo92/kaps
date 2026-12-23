@@ -1,24 +1,48 @@
 [package]
 name = "kaps"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
+rust-version = "1.89"
 authors = ["Sergio Triana Escobedo (stescobedo.31@gmail.com)"]
-description = "🔐 Enterprise-grade file encryption toolkit"
+description = "🔐 Encrypt files and folders with authenticated encryption: incremental sync, public-key sharing and secrets injection"
 license = "MIT"
 repository = "https://github.com/stescobedo92/kaps"
+homepage = "https://stescobedo92.github.io/kaps/"
+readme = "README.md"
+keywords = ["encryption", "vault", "cli", "backup", "secrets"]
+categories = ["command-line-utilities", "cryptography"]
+exclude = ["/docs", "/.github", "/packaging", "/scripts", "/Formula", "/action.yml", "/pre-commit-config.yaml"]
 
 [dependencies]
-aes = "0.8"
-cbc = "0.1"
-clap = { version = "4.4", features = ["derive"] }
-colored = "2.1"
-pbkdf2 = "0.12"
-rand = "0.8"
-sha2 = "0.10"
-hmac = "0.12"
-walkdir = "2.4"
-anyhow = "1.0"
-thiserror = "1.0"
+aead-stream = "0.6"
+aes = "0.9"
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "parallel", "zeroize"] }
+base64 = "0.23"
+cbc = { version = "0.2", features = ["alloc", "block-padding"] }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+clap = { version = "4.6", features = ["derive"] }
+colored = "3.1"
+getrandom = "0.4"
+hkdf = "0.13"
+hmac = "0.13"
+ignore = "0.4"
+indicatif = "0.18"
+pbkdf2 = "0.13"
+rayon = "1.12"
+rpassword = "7.5"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.11"
+tempfile = "3.27"
+thiserror = "2.0"
+x25519-dalek = { version = "3.0", features = ["static_secrets", "zeroize"] }
+zeroize = { version = "1.9", features = ["derive"] }
 
-[dev-dependencies]
-tempfile = "3.6"
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# Key derivation is deliberately slow; without this, debug builds and tests crawl.
+[profile.dev.package."*"]
+opt-level = 3

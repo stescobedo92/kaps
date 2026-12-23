@@ -1,7 +1,8 @@
 use colored::Colorize;
 
+/// Printed to stderr, and only on a terminal, so it never mixes with data.
 pub fn show_banner() {
-    println!(
+    eprintln!(
         r#"
     {}{}{}{}
      /$$
@@ -21,10 +22,7 @@ pub fn show_banner() {
         "▄".cyan(),
         "▀".purple()
     );
-    println!("{}", " Keep Assets Protected Securely v0.1.0 ".bold().on_cyan());
-    println!("{}", "🔐 AES-256-CBC | PBKDF2-HMAC-SHA256 🔐\n".blue());
-}
-
-pub fn show_runtime_banner() {
-    println!("{}", "🔐 AES-256-CBC | PBKDF2-HMAC-SHA256 🔐".blue());
+    let title = format!(" Keep Assets Protected Securely v{} ", env!("CARGO_PKG_VERSION"));
+    eprintln!("{}", title.bold().on_cyan());
+    eprintln!("{}", "🔐 XChaCha20-Poly1305 | Argon2id | X25519 🔐\n".blue());
 }

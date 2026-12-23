@@ -4,13 +4,17 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  # New pages only exist after the site is published.
+  workflow_run:
+    workflows: [Deploy to GitHub Pages]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: links-${{ github.ref }}
+  group: links-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -25,12 +29,15 @@ jobs:
           key: lychee-${{ github.sha }}
           restore-keys: lychee-
 
-      # Links between documentation pages (/kaps/...) are checked against the published site.
+      # Links between documentation pages (/kaps/...) are checked against the published site, so
+      # only once it is up to date. eprint.iacr.org rejects automated requests.
       - uses: lycheeverse/lychee-action@v2
         with:
           args: >-
             --cache --max-cache-age 1d --no-progress
             --root-dir ${{ github.workspace }}
             --remap "file://${{ github.workspace }}/kaps/ https://stescobedo92.github.io/kaps/"
+            --exclude "^https://eprint\\.iacr\\.org/"
+            ${{ contains(fromJSON('["push", "pull_request"]'), github.event_name) && '--exclude "^https://stescobedo92\\.github\\.io/kaps/"' || '' }}
             "**/*.md" "**/*.mdx"
           fail: true

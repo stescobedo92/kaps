@@ -29,7 +29,10 @@ Somebody who gets your vault, for example a cloud provider or whoever finds a lo
   names, without `--hide-names`.
 - **Access that already existed.** `rekey` and `recipients remove` do not change the internal key. For that,
   [create a new vault](/kaps/guides/sharing/#add-and-remove-people).
-- **Knowing who encrypted it.** Anybody can encrypt for your public key.
+- **Knowing who encrypted it.** Anybody can encrypt for your public key. So whoever can write where your vault
+  is can replace *all of it* with another one made for you, and read what you add later with `sync`. If other
+  people can write there, open the vault with a password, which they cannot fake, or keep it on your computer
+  and upload a copy, as in [the cloud example](/kaps/guides/backups/#copy-it-to-the-cloud).
 - **Traces of the originals.** KAPS does not delete them, and deleted files can often be recovered. Use full
   disk encryption as well.
 

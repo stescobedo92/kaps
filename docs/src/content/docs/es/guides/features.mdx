@@ -1,99 +1,37 @@
 ---
-title: KAPS - Características
-description: 'Cifrado de archivos de nivel empresarial con compatibilidad multiplataforma y arquitectura segura'
-i18nReady: true
+title: Características
+description: Qué puede hacer KAPS y cuándo es, o no es, la herramienta adecuada.
 ---
 
-import { Tabs, TabItem, FileTree, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components';
+| | |
+|---|---|
+| **Cifrado autenticado** | XChaCha20-Poly1305. Se detecta cualquier cambio en los datos cifrados |
+| **Contraseñas bien protegidas** | Argon2id con 64 MiB de memoria hace que adivinarlas sea costoso |
+| **Carpetas, archivos y tuberías** | Un archivo cifrado por cada original, o un solo archivo o flujo |
+| **Restauración fiel** | Contenido, carpetas vacías, fechas de modificación y permisos de Unix |
+| **Sincronización incremental** | Solo se vuelven a cifrar los archivos nuevos y los que cambiaron |
+| **Resistente a cortes** | Un `sync` interrumpido se termina o se descarta; nunca queda a medias |
+| **Claves públicas** | Claves X25519: cada persona abre la bóveda con la suya |
+| **Nombres ocultos** | `--hide-names` cambia los nombres de archivo por otros aleatorios |
+| **Secretos para programas** | `kaps run` descifra un archivo `.env` en memoria |
+| **Automatización** | Salida JSON, códigos de salida estables, simulación y una GitHub Action |
+| **Velocidad** | Procesa archivos en paralelo y con poca memoria, sea cual sea su tamaño |
 
-## 🔐 Características de Seguridad Principales
+## ¿Es KAPS lo que necesitas?
 
-<CardGrid>
-  <LinkCard title="Cifrado de Grado Militar">
-    **Implementación AES-256-CBC**  
-    Cifrado simétrico estándar de la industria con claves de 256 bits. Ideal para proteger datos sensibles en reposo.
-  </LinkCard>
+**Encaja bien** para copias de seguridad en la nube o en un disco externo, para enviar archivos cifrados a
+otras personas y para guardar cifrados en Git los secretos de un proyecto.
 
-  <LinkCard title="Derivación Segura de Claves">
-    **PBKDF2-HMAC-SHA256**  
-    100,000 iteraciones para fortalecimiento de contraseñas. Protege contra ataques de fuerza bruta incluso con contraseñas débiles.
-  </LinkCard>
+**No encaja** si quieres:
 
-  <LinkCard title="Integridad Criptográfica">
-    **Generación Única de Salt & IV**  
-    Salts aleatorios de 128 bits y vectores de inicialización generados por operación. Nunca se reutilizan entre sesiones.
-  </LinkCard>
-</CardGrid>
+- **Trabajar dentro de la carpeta cifrada** como si fuera un disco normal. KAPS no monta bóvedas; usa
+  VeraCrypt o Cryptomator.
+- **Conservar todas las versiones** de tus archivos. Una bóveda guarda la actual. Combínala con Git o con el
+  historial de versiones de tu proveedor.
+- **Sincronizar en los dos sentidos.** `kaps sync` va del origen a la bóveda.
 
-## 🌐 Usabilidad & Compatibilidad
+## Plataformas
 
-<Tabs>
-  <TabItem label="Soporte Multiplataforma" default>
-    **Ejecución Nativa En:**
-    - Windows (x86_64)
-    - Linux (ARM64/x86_64)
-    - macOS (Apple Silicon/Intel)
-    
-    _Binario único sin dependencias en tiempo de ejecución_
-  </TabItem>
-
-  <TabItem label="Preservación de Estructura">
-    **Mantiene la Jerarquía Original**  
-    Cifra mientras preserva:  
-    - Diseños de directorios
-    - Nombres de archivos
-    - Timestamps de metadatos
-    
-    _Esencial para flujos de trabajo automatizados y registros de auditoría_
-  </TabItem>
-</Tabs>
-
-## 🛡️ Especificaciones Técnicas
-
-```shell
-# Parámetros de Seguridad
-Iteraciones de Clave: 100,000 rondas PBKDF2
-Tamaño de Salt:      128 bits aleatorios
-Tamaño de IV:        Alineado al bloque AES de 128 bits
-Cifrado:             AES-256 en modo CBC
-HMAC:                SHA256
-```
-
-## 📊 Comparación de Características
-
-| Capacidad | KAPS | Herramientas Tradicionales |
-|-----------|------|---------------------------|
-| Cifrado Estructurado | ✅ Preservado | ❌ Aplanado |
-| Seguridad de Contraseña | ✅ Fortalecido con PBKDF2 | ❌ KDF Débil |
-| Portabilidad Binaria | ✅ Archivo único | ❌ Multi-dependiente |
-| Integridad de Metadatos | ✅ Timestamps | ❌ Modificado |
-
-🏆 ¿Por Qué Elegir KAPS?
-
-<Steps>
-
-1. **Seguridad Primero**
-   
-   Implementa las mejores prácticas criptográficas desde el principio - sin configuraciones inseguras por defecto.
-
-2. **Amigable para Desarrolladores**
-   
-   Las estructuras preservadas permiten una integración CI/CD y scripting sin problemas.
-
-3. **Listo para Auditoría**
-   
-   Salidas deterministas con total transparencia criptográfica.
-
-</Steps>
-
-### 🛠️ Casos de Uso
-
-Archivado seguro de documentos sensibles
-
-Protección de archivos de configuración en control de versiones
-
-Transferencia segura de registros médicos/legales
-
-Cifrado de cargas de respaldo antes del almacenamiento en la nube
-
-<LinkCard title="Comenzar →" href="/kaps/es/guides/installation" />
+Hay binarios para Windows (x86_64), Linux y macOS (x86_64 y ARM64). Puedes mover las bóvedas de un sistema a
+otro. Si un disco no admite un nombre, `decrypt` te dice cuál es y restaura los demás. Ocurre con nombres como
+`a:b` en Windows, y con `Makefile` junto a `makefile` en Windows y macOS.

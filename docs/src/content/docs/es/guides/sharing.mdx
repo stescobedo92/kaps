@@ -1,0 +1,95 @@
+---
+title: Compartir con tu equipo
+description: Usa claves públicas para que varias personas abran la misma bóveda sin compartir una contraseña.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Cada persona tiene dos claves: una **secreta**, que nunca sale de su equipo, y una **pública**, que se puede dar a
+cualquiera. Lo que se cifra con una clave pública solo se abre con su clave secreta.
+
+## Enviar un archivo a alguien
+
+<Steps>
+1. Ana crea sus claves y envía la pública, por cualquier medio:
+
+   ```bash
+   $ kaps keygen -o ~/.kaps.key
+   kaps-pub-Zk3v...
+   ✔ secret key saved in /home/ana/.kaps.key; share only the public key
+   ```
+2. Luis cifra para esa clave. No necesita contraseña:
+
+   ```bash
+   kaps encrypt -i contrato.pdf -o contrato.pdf.kaps -r kaps-pub-Zk3v...
+   ```
+3. Ana lo abre:
+
+   ```bash
+   kaps decrypt -i contrato.pdf.kaps -o contrato.pdf --identity ~/.kaps.key
+   ```
+</Steps>
+
+<Aside type="caution" title="Cuidado">
+Asegúrate de que la clave pública es de quien crees, por ejemplo leyendo unos caracteres por teléfono. Además, el
+cifrado no demuestra quién envió un archivo: cualquiera puede cifrar para una clave pública.
+</Aside>
+
+Para no escribir `--identity` cada vez:
+
+```bash
+export KAPS_IDENTITY=~/.kaps.key
+```
+
+## Una bóveda para varias personas
+
+Guarda las claves públicas en un archivo. No contiene secretos, así que puede estar en Git:
+
+```text title="equipo.txt"
+# Ana
+kaps-pub-Zk3v...
+# Luis
+kaps-pub-9aQx...
+```
+
+```bash
+kaps encrypt -i ./contratos -o ./boveda -R equipo.txt
+```
+
+Ahora cualquiera de las dos personas puede descifrar, usar `sync` y administrar la bóveda con su propia clave.
+
+### Añadir y quitar personas
+
+```bash
+kaps recipients list   -i ./boveda
+kaps recipients add    -i ./boveda -r kaps-pub-NUEVA... --identity ~/.kaps.key
+kaps recipients remove -i ./boveda -r kaps-pub-9aQx...  --identity ~/.kaps.key
+```
+
+Estos cambios son instantáneos, porque los datos no se vuelven a cifrar.
+
+<Aside type="caution" title="Quitar a alguien no borra lo que ya tenía">
+Quien tuvo acceso pudo guardar una copia, o la clave interna de la bóveda. Si eso importa, descífrala y crea una
+bóveda nueva con el equipo actual, que tendrá una clave totalmente nueva:
+
+```bash
+kaps decrypt -i ./boveda -o ./contratos --identity ~/.kaps.key
+kaps encrypt -i ./contratos -o ./boveda-nueva -R equipo.txt
+```
+</Aside>
+
+## Clave de recuperación
+
+Puedes combinar una contraseña con claves, y cualquiera de ellas abre la bóveda. Así tienes otra forma de entrar
+si olvidas la contraseña:
+
+```bash
+kaps keygen -o recuperacion.key                              # guárdala en un USB, en una caja fuerte...
+kaps recipients add -i ./boveda -r kaps-pub-RECUPERACION...  # pide la contraseña
+```
+
+O desde el principio, con `--with-password`:
+
+```bash
+kaps encrypt -i ./documentos -o ./boveda -r kaps-pub-RECUPERACION... --with-password
+```

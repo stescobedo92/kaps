@@ -1,0 +1,131 @@
+---
+title: Comandos
+description: Todos los comandos y opciones de KAPS.
+---
+
+`kaps <comando> --help` muestra la misma información en la terminal, en inglés.
+
+## Para todos los comandos
+
+| Opción | Significado |
+|---|---|
+| `--json` | Muestra el resultado en [JSON](/kaps/es/guides/automation/#json) |
+| `-q`, `--quiet` | Muestra solo los errores |
+| `-v`, `--verbose` | Muestra cada archivo que se procesa |
+| `-j`, `--jobs N` | Archivos que se procesan a la vez. Por defecto, uno por núcleo |
+
+## Credenciales
+
+`decrypt`, `sync`, `verify`, `list`, `rekey`, `recipients add`, `recipients remove` y `run` aceptan:
+
+| Opción | Significado |
+|---|---|
+| `--identity RUTA` | Archivo con la clave secreta. Se puede repetir |
+| `--password-file RUTA` | Archivo con la contraseña |
+| `-p`, `--password TEXTO` | Contraseña. Evítala: queda en el historial de la terminal |
+
+Sin opciones, KAPS usa `KAPS_IDENTITY` si la bóveda tiene claves públicas, después `KAPS_PASSWORD` y, por último,
+pregunta la contraseña.
+
+## encrypt
+
+```bash
+kaps encrypt -i <archivo, carpeta o -> -o <archivo, carpeta nueva o ->
+```
+
+| Opción | Significado |
+|---|---|
+| `-r`, `--recipient CLAVE` | Clave pública que podrá descifrar. Se puede repetir |
+| `-R`, `--recipients-file RUTA` | Archivo con una clave pública por línea |
+| `--with-password` | Con claves públicas, permite también una contraseña |
+| `--hide-names` | Guarda los archivos con nombres aleatorios. Solo carpetas |
+| `--exclude PATRÓN` | Deja archivos fuera. Se puede repetir |
+| `--follow-links` | Cifra aquello a lo que apuntan los enlaces simbólicos. Por defecto se omiten con un aviso |
+| `--dry-run` | Muestra qué se cifraría |
+| `-f`, `--force` | Reemplaza el archivo de salida. Solo archivos |
+
+También acepta `--password-file` y `--password`. Con claves públicas, solo se añade una contraseña si la pides:
+`KAPS_PASSWORD` por sí sola se ignora.
+
+## decrypt
+
+```bash
+kaps decrypt -i <archivo, bóveda o -> -o <archivo, carpeta o ->
+```
+
+`-f`, `--force` reemplaza los archivos que ya existen.
+
+## sync
+
+```bash
+kaps sync -i <carpeta> -o <bóveda>
+```
+
+| Opción | Significado |
+|---|---|
+| `--delete` | Quita de la bóveda lo que ya no está en el origen |
+| `--checksum` | Compara el contenido en vez del tamaño y la fecha |
+| `--exclude`, `--follow-links`, `--dry-run` | Como en `encrypt` |
+
+Usa siempre las mismas opciones `--exclude`, o un archivo `.kapsignore`. Si empiezas a excluir un archivo, se
+trata como si lo hubieras borrado del origen.
+
+## verify
+
+```bash
+kaps verify -i <archivo o bóveda>
+```
+
+Lo descifra todo en memoria y lo comprueba. Si hay archivos cifrados que no pertenecen a la bóveda, avisa.
+
+## list
+
+```bash
+kaps list -i <bóveda>
+```
+
+## rekey
+
+```bash
+kaps rekey -i <archivo o bóveda>
+```
+
+Pregunta la contraseña nueva, o la toma de `--new-password-file RUTA` o de `KAPS_NEW_PASSWORD`. Si no había
+contraseña, la añade.
+
+## keygen
+
+```bash
+kaps keygen -o <archivo de clave>
+```
+
+Guarda la clave secreta, que en Linux y macOS solo puedes leer tú, y muestra la pública. Nunca reemplaza un archivo
+que ya existe.
+
+## recipients
+
+```bash
+kaps recipients list   -i <archivo o bóveda>
+kaps recipients add    -i <archivo o bóveda> -r <clave pública>
+kaps recipients remove -i <archivo o bóveda> -r <clave pública>
+```
+
+`list` no necesita credenciales. `-R` acepta un archivo con varias claves. No se puede quitar la última forma de abrir
+una bóveda.
+
+## run
+
+```bash
+kaps run -i <.env cifrado o bóveda> -- <programa> [opciones]
+```
+
+`-e`, `--env-file RUTA` elige los archivos dentro de una bóveda. Se puede repetir; por defecto, `.env`.
+
+## Variables de entorno
+
+| Variable | Significado |
+|---|---|
+| `KAPS_PASSWORD` | Contraseña |
+| `KAPS_NEW_PASSWORD` | Contraseña nueva para `rekey` |
+| `KAPS_IDENTITY` | Ruta de tu archivo de clave secreta |
+| `NO_COLOR` | No usar colores |

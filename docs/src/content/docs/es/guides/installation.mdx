@@ -1,84 +1,84 @@
 ---
-title: Instalar KAPS
-sidebar:
-  label: Instalación
-description: 'Instala la herramienta CLI KAPS usando Cargo desde crates.io o GitHub.'
-i18nReady: true
-banner:
-  content: |
-    Esta biblioteca está en beta y en desarrollo activo. Por favor, reporta cualquier problema o sugerencia en <a href="https://github.com/stescobedo92/kaps/issues" target="_blank">GitHub</a>.
+title: Instalación
+description: Instala KAPS con Homebrew, Cargo, un binario ya preparado o la GitHub Action.
 ---
 
-import { Tabs, TabItem, FileTree, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components';
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
 
-<Steps>
+<Tabs>
+  <TabItem label="Homebrew">
+    Para macOS y Linux:
 
-1. **Prerequisitos**
+    ```bash
+    brew tap stescobedo92/kaps https://github.com/stescobedo92/kaps
+    brew install stescobedo92/kaps/kaps
+    ```
+  </TabItem>
+  <TabItem label="Cargo">
+    Necesita [Rust](https://www.rust-lang.org/tools/install) 1.89 o posterior:
 
-   Asegúrate de tener instalado el [toolchain de Rust](https://www.rust-lang.org/tools/install), incluyendo `cargo`.
-   
-   Verifica con:
-   ```shell
-   cargo --version
-   ```
+    ```bash
+    cargo install kaps
+    ```
 
-2. **Instalar KAPS**
+    Para usar el código más reciente, aún sin publicar:
 
-   <Tabs>
-     <TabItem label="Versión Estable (crates.io)" default>
-       Instala la última versión estable:
-       ```shell
-       cargo install kaps
-       ```
-       *Recomendado para la mayoría de los usuarios.*
-     </TabItem>
-     <TabItem label="Versión de Desarrollo (GitHub)">
-       Instala los últimos cambios no publicados desde GitHub:
-       ```shell
-       cargo install --git https://github.com/stescobedo92/kaps
-       ```
-       *Usa esto si necesitas funciones aún no publicadas en crates.io.*
-     </TabItem>
-   </Tabs>
+    ```bash
+    cargo install --git https://github.com/stescobedo92/kaps
+    ```
+  </TabItem>
+  <TabItem label="Binario para Linux y macOS">
+    Elige tu archivo en la [página de versiones](https://github.com/stescobedo92/kaps/releases/latest):
 
-3. **Verificar Instalación**
+    | Sistema | Archivo |
+    |---|---|
+    | Linux x86_64 | `kaps-x86_64-unknown-linux-musl.tar.gz` |
+    | Linux ARM64 | `kaps-aarch64-unknown-linux-musl.tar.gz` |
+    | macOS Apple Silicon | `kaps-aarch64-apple-darwin.tar.gz` |
+    | macOS Intel | `kaps-x86_64-apple-darwin.tar.gz` |
 
-   Asegúrate de que KAPS está instalado correctamente:
-   ```shell
-   kaps --version
-   ```
-   Deberías ver información de la versión como `kaps 0.1.0`.
+    ```bash
+    base=https://github.com/stescobedo92/kaps/releases/latest/download
+    file=kaps-x86_64-unknown-linux-musl.tar.gz
 
-</Steps>
+    curl -fLO "$base/$file" -fLO "$base/sha256sums.txt"
+    sha256sum --check --ignore-missing sha256sums.txt
+    tar -xzf "$file" kaps
+    sudo install kaps /usr/local/bin/
+    ```
 
-### Solución de Problemas
-#### Problemas de Red
+    Los binarios de Linux son estáticos: funcionan en cualquier distribución, también en Alpine.
+  </TabItem>
+  <TabItem label="Binario para Windows">
+    En PowerShell:
 
-```shell
-error: failed to download from registry `crates-io`
+    ```powershell
+    $file = "kaps-x86_64-pc-windows-msvc.zip"
+    Invoke-WebRequest "https://github.com/stescobedo92/kaps/releases/latest/download/$file" -OutFile $file
+    Expand-Archive $file -DestinationPath "$env:LOCALAPPDATA\Programs\kaps" -Force
+
+    # Añádelo al PATH y abre una terminal nueva
+    $path = [Environment]::GetEnvironmentVariable("Path", "User")
+    [Environment]::SetEnvironmentVariable("Path", "$path;$env:LOCALAPPDATA\Programs\kaps", "User")
+    ```
+  </TabItem>
+  <TabItem label="GitHub Actions">
+    ```yaml
+    - uses: stescobedo92/kaps@v0.2.0
+    - run: kaps --version
+    ```
+
+    En [Scripts y CI](/kaps/es/guides/automation/) hay ejemplos completos.
+  </TabItem>
+</Tabs>
+
+## Comprueba que funciona
+
+```bash
+kaps --version
+kaps --help
 ```
 
-**Solución:**
-1. Verifica tu conexión a internet
-2. Intenta usar una red diferente o VPN
-3. Verifica si crates.io está accesible: `cargo search kaps`
-
-#### Incompatibilidad de Versión de Rust
-
-```shell
-error: package `kaps v0.1.0` cannot be built because it requires rustc x.y.z or newer
-```
-
-**Solución:** Actualiza tu toolchain de Rust:
-```shell
-rustup update stable
-```
-
-<CardGrid>
-  <LinkCard title="Problemas con PATH" href="https://doc.rust-lang.org/cargo/commands/cargo-install.html#description">
-    Si no se reconoce <code>kaps</code>, asegúrate de que <code>$HOME/.cargo/bin</code> esté en tu PATH del sistema.
-  </LinkCard>
-  <LinkCard title="Errores de Compilación" href="https://github.com/stescobedo92/kaps/issues">
-    Si la instalación falla por dependencias faltantes, verifica las herramientas de compilación de tu sistema (ej., <code>gcc</code>, <code>make</code>). Reporta problemas en GitHub.
-  </LinkCard>
-</CardGrid>
+<Aside type="tip" title="¿No se encuentra kaps después de cargo install?">
+Añade la carpeta de Cargo a tu PATH: `$HOME/.cargo/bin`, o `%USERPROFILE%\.cargo\bin` en Windows.
+</Aside>

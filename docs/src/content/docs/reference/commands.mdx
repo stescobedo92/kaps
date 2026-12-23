@@ -1,0 +1,132 @@
+---
+title: Commands
+description: Every KAPS command and option.
+---
+
+`kaps <command> --help` shows the same information in the terminal.
+
+## For all commands
+
+| Option | Meaning |
+|---|---|
+| `--json` | Print the result as [JSON](/kaps/guides/automation/#json) |
+| `-q`, `--quiet` | Only print errors |
+| `-v`, `--verbose` | Print every file as it is processed |
+| `-j`, `--jobs N` | Files to process at the same time. By default, one per CPU core |
+
+## Credentials
+
+`decrypt`, `sync`, `verify`, `list`, `rekey`, `recipients add`, `recipients remove` and `run` accept:
+
+| Option | Meaning |
+|---|---|
+| `--identity PATH` | Secret key file. Can be repeated |
+| `--password-file PATH` | File with the password |
+| `-p`, `--password TEXT` | Password. Avoid it: it stays in the shell history |
+
+Without options, KAPS uses `KAPS_IDENTITY` if the vault has public keys, then `KAPS_PASSWORD`, and finally
+asks for the password.
+
+## encrypt
+
+```bash
+kaps encrypt -i <file, folder or -> -o <file, new folder or ->
+```
+
+| Option | Meaning |
+|---|---|
+| `-r`, `--recipient KEY` | Public key that will be able to decrypt. Can be repeated |
+| `-R`, `--recipients-file PATH` | File with one public key per line |
+| `--with-password` | With public keys, also allow a password |
+| `--hide-names` | Store files under random names. Folders only |
+| `--exclude GLOB` | Leave files out. Can be repeated |
+| `--follow-links` | Encrypt what symbolic links point to. By default they are skipped with a warning |
+| `--dry-run` | Show what would be encrypted |
+| `-f`, `--force` | Replace the output file. Files only |
+
+It also accepts `--password-file` and `--password`. With public keys, a password is only added if you ask for
+it: `KAPS_PASSWORD` alone is ignored.
+
+## decrypt
+
+```bash
+kaps decrypt -i <file, vault or -> -o <file, folder or ->
+```
+
+`-f`, `--force` replaces files that already exist.
+
+## sync
+
+```bash
+kaps sync -i <folder> -o <vault>
+```
+
+| Option | Meaning |
+|---|---|
+| `--delete` | Remove from the vault what is no longer in the source |
+| `--checksum` | Compare contents instead of size and date |
+| `--exclude`, `--follow-links`, `--dry-run` | As in `encrypt` |
+
+Use the same `--exclude` options every time, or a `.kapsignore` file. Files that you start to exclude are
+treated as deleted from the source.
+
+## verify
+
+```bash
+kaps verify -i <file or vault>
+```
+
+Decrypts everything in memory and checks it. Encrypted files that do not belong to the vault are shown as a
+warning.
+
+## list
+
+```bash
+kaps list -i <vault>
+```
+
+## rekey
+
+```bash
+kaps rekey -i <file or vault>
+```
+
+Asks for the new password, or takes it from `--new-password-file PATH` or `KAPS_NEW_PASSWORD`. If there was no
+password, it adds one.
+
+## keygen
+
+```bash
+kaps keygen -o <key file>
+```
+
+Saves the secret key, readable only by you on Linux and macOS, and prints the public key. It never replaces an
+existing file.
+
+## recipients
+
+```bash
+kaps recipients list   -i <file or vault>
+kaps recipients add    -i <file or vault> -r <public key>
+kaps recipients remove -i <file or vault> -r <public key>
+```
+
+`list` needs no credentials. `-R` accepts a file with several keys. The last way to open a vault cannot be
+removed.
+
+## run
+
+```bash
+kaps run -i <encrypted .env or vault> -- <program> [options]
+```
+
+`-e`, `--env-file PATH` chooses the files inside a vault. Can be repeated; `.env` by default.
+
+## Environment variables
+
+| Variable | Meaning |
+|---|---|
+| `KAPS_PASSWORD` | Password |
+| `KAPS_NEW_PASSWORD` | New password for `rekey` |
+| `KAPS_IDENTITY` | Path of your secret key file |
+| `NO_COLOR` | Do not use colours |

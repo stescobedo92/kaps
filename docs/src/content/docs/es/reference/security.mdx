@@ -1,0 +1,82 @@
+---
+title: Seguridad
+description: Cómo cifra KAPS, contra qué protege, contra qué no, y el formato de los archivos.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside title="Nota">
+KAPS usa algoritmos conocidos, de los proyectos [RustCrypto](https://github.com/RustCrypto) y
+[dalek](https://github.com/dalek-cryptography), pero **no ha pasado una auditoría externa**. Tenlo en cuenta si tus
+datos son muy delicados.
+</Aside>
+
+## Contra qué protege
+
+Alguien que consigue tu bóveda, por ejemplo un proveedor de nube o quien encuentra un disco perdido:
+
+- **No puede leer** el contenido sin la contraseña o una clave.
+- **No puede cambiar** nada sin que se note: se detectan los archivos modificados, cortados, intercambiados, que faltan
+  o reemplazados, también si se reemplazan por una versión anterior del mismo archivo.
+- **No puede escribir fuera** de la carpeta donde restauras, aunque la bóveda esté hecha para intentarlo.
+
+## Contra qué no protege
+
+- **Una contraseña débil.** Argon2id encarece cada intento, pero no salva una contraseña que está en una lista.
+- **Un equipo infectado.** Quien lo controla puede leer tus archivos y tu contraseña.
+- **Volver atrás en el tiempo.** Si se reemplaza *toda* la bóveda por una copia antigua de sí misma, sigue siendo
+  válida.
+- **Los metadatos.** Se ven los tamaños, las fechas de los archivos cifrados, cuántos hay y las claves públicas. Sin
+  `--hide-names`, también los nombres.
+- **El acceso que ya existía.** `rekey` y `recipients remove` no cambian la clave interna. Para eso,
+  [crea una bóveda nueva](/kaps/es/guides/sharing/#añadir-y-quitar-personas).
+- **Saber quién lo cifró.** Cualquiera puede cifrar para tu clave pública.
+- **Los rastros de los originales.** KAPS no los borra, y a menudo se pueden recuperar archivos borrados. Usa además el
+  cifrado de disco completo.
+
+## Cómo funciona
+
+Cada bóveda o archivo tiene una **clave maestra** aleatoria de 256 bits. La cabecera la guarda cifrada una vez por cada
+forma de entrar:
+
+| Forma de entrar | Cómo se protege la clave maestra |
+|---|---|
+| Contraseña | Argon2id (64 MiB, 3 pasadas, 4 carriles, sal de 128 bits) y XChaCha20-Poly1305 |
+| Clave pública | X25519 con una clave efímera, HKDF-SHA256 y XChaCha20-Poly1305 |
+
+Por eso cambiar la contraseña o las personas es instantáneo. La cabecera está firmada con HMAC-SHA256, con una clave
+derivada de la maestra.
+
+**El contenido** se cifra en bloques de 64 KiB con XChaCha20-Poly1305 y la construcción
+[STREAM](https://eprint.iacr.org/2015/189), que detecta bloques que faltan, repetidos o desordenados. Cada archivo, y
+cada versión nueva, tiene su propia clave, derivada con HKDF-SHA256 de la clave maestra y una sal aleatoria de 256 bits.
+
+**El índice** también está cifrado. Guarda el nombre, tamaño, fecha, permisos, SHA-256 y sal de cada archivo. La sal
+identifica la versión exacta; así se nota un archivo intercambiado o antiguo.
+
+## Actualizaciones seguras
+
+`sync` escribe los archivos nuevos como `*.kaps.tmp` y después guarda `kaps.index.next`. Antes de ese momento, una
+interrupción deja la bóveda como estaba. Después, el siguiente comando termina la actualización. `kaps.lock` impide que
+dos procesos cambien una bóveda a la vez.
+
+## Formato de los archivos
+
+Versión 2. Los números son big-endian.
+
+| Archivo | Contenido |
+|---|---|
+| `kaps.vault` | Cabecera, en JSON |
+| `kaps.index` | `KAPS`, versión (1 byte), `I`, sal (32 bytes), bloques cifrados |
+| `*.kaps` en una bóveda | `KAPS`, versión, `D`, sal, bloques cifrados |
+| Archivo suelto | `KAPS`, versión, `B`, longitud de la cabecera (4 bytes), cabecera, sal, bloques cifrados |
+
+Cada bloque tiene 65.536 bytes más una etiqueta de 16; el último puede ser más corto. La clave (32 bytes) y el prefijo
+del nonce (19 bytes) salen de HKDF-SHA256, con `kaps/v2/stream/Data`, `Index` o `Blob` como contexto. El nonce es el
+prefijo, un contador de 32 bits y un byte que vale 1 en el último bloque.
+
+La versión 1, de KAPS 0.1.0, usaba AES-256-CBC y PBKDF2 sin autenticación. Se puede leer, pero no escribir.
+
+## Avisar de un problema
+
+Consulta la [política de seguridad](https://github.com/stescobedo92/kaps/blob/master/docs/SECURITY.md) (en inglés).

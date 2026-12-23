@@ -1,110 +1,176 @@
 ---
-title: KAPS - Usage
-description: 'Secure directory encryption/decryption workflows with KAPS'
-i18nReady: true
+title: Encrypt and decrypt
+description: Everyday use of KAPS with folders, single files and pipes, and every way to give the password.
 ---
-import { Tabs, TabItem, FileTree, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components';
 
-## 📖 Command Overview
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+## Folders
+
+```bash
+kaps encrypt -i ./documents -o ./vault
+```
+
+KAPS asks for a password twice and creates a **vault**: a folder with one encrypted file for each original.
+
+```text
+documents/                 vault/
+├── taxes.xlsx             ├── kaps.vault          who can open it
+└── photos/                ├── kaps.index          encrypted list of files
+    └── beach.jpg          ├── taxes.xlsx.kaps
+                           └── photos/
+                               └── beach.jpg.kaps
+```
+
+The output folder has to be new or empty. To update an existing vault, use
+[`kaps sync`](/kaps/guides/backups/).
+
+To get your files back:
+
+```bash
+kaps decrypt -i ./vault -o ./restored
+```
+
+Files that already exist are never replaced unless you add `--force`.
+
+### Hide the names too
+
+File names are visible by default, which is handy but can say a lot. With `--hide-names` they are stored
+under random names:
+
+```bash
+kaps encrypt -i ./documents -o ./vault --hide-names
+kaps list -i ./vault          # the real names, for whoever has the password
+```
+
+Sizes and the number of files are still visible.
+
+### Leave files out
+
+Put a `.kapsignore` file in the source folder. It works like `.gitignore`:
+
+```text title=".kapsignore"
+node_modules/
+*.log
+!important.log
+/build
+```
+
+Or exclude something just once:
+
+```bash
+kaps encrypt -i ./project -o ./vault --exclude 'target/' --exclude '*.iso'
+```
+
+Use `--dry-run` to see what would be encrypted, without needing a password:
+
+```bash
+$ kaps encrypt -i ./project -o ./vault --dry-run
++ .kapsignore
++ README.md
++ src/main.rs
+✔ 3 files would change (4.21 KiB)
+```
+
+<Aside>
+`.gitignore` files are not used: a backup that silently skipped what Git ignores, like `.env`, would be an
+unpleasant surprise.
+</Aside>
+
+## Single files
+
+```bash
+kaps encrypt -i report.pdf -o report.pdf.kaps
+kaps decrypt -i report.pdf.kaps -o report.pdf
+```
+
+## Pipes
+
+A `-` means standard input or output, so KAPS combines with other programs:
+
+```bash
+# Encrypt a database dump without an unencrypted copy on disk
+pg_dump mydb | gzip | kaps encrypt -i - -o mydb.sql.gz.kaps
+
+# And restore it
+kaps decrypt -i mydb.sql.gz.kaps -o - | gunzip | psql mydb
+
+# Send a folder to another machine as one encrypted file
+tar -cz ./project | kaps encrypt -i - -o - | ssh server 'cat > project.tar.gz.kaps'
+```
+
+<Aside type="caution">
+When decrypting to a pipe, the data flows before the end of the file has been checked. If it was cut short,
+KAPS ends with code 4, so check it: in Bash, use `set -o pipefail`. Output to a file has no such problem,
+because the file only appears if everything was right.
+</Aside>
+
+In Windows PowerShell 5.1 pipes damage binary data. Use files, or PowerShell 7.4 or later.
+
+## Ways to give the password
 
 <Tabs>
-  <TabItem label="Encrypt" default>
-    ```shell
-    kaps encrypt \
-      --input <source_directory> \
-      --output <encrypted_directory> \
-      --password "YourSecurePassphrase!"
-    ```
-    _Creates encrypted copy while preserving original structure_
-  </TabItem>
+  <TabItem label="Prompt">
+    The default. Nothing is stored anywhere.
 
-  <TabItem label="Decrypt">
-    ```shell
-    kaps decrypt \
-      --input <encrypted_directory> \
-      --output <decrypted_directory> \
-      --password "YourSecurePassphrase!"
+    ```bash
+    kaps verify -i ./vault
     ```
-    _Restores original files with metadata integrity_
+  </TabItem>
+  <TabItem label="File">
+    For scheduled jobs. Protect the file with `chmod 600`.
+
+    ```bash
+    kaps verify -i ./vault --password-file ~/.config/kaps/password
+    ```
+  </TabItem>
+  <TabItem label="Variable">
+    For CI and containers.
+
+    ```bash
+    export KAPS_PASSWORD="$(pass show backups/kaps)"
+    kaps verify -i ./vault
+    ```
+  </TabItem>
+  <TabItem label="Option (avoid it)">
+    `--password` stays in the shell history and other programs can see it.
+
+    ```bash
+    kaps verify -i ./vault --password 'Only-For-Quick-Tests-1'
+    ```
   </TabItem>
 </Tabs>
 
-## 🧰 Core Options
+New passwords need 12 characters, an uppercase letter, and a number or symbol. A sentence works well:
+`My cat eats 7 times a day`.
 
-| Option | Description | Required |
-|--------|-------------|----------|
-| `--input`, `-i` | Source directory to process | ✅ Yes |
-| `--output`, `-o` | Destination for results | ✅ Yes |
-| `--password`, `-p` | Encryption passphrase | ✅ Yes |
-| `--verbose`, `-v` | Show detailed progress | ❌ No |
-| `--help`, `-h` | Display help information | ❌ No |
+<Aside type="danger" title="There is no way to recover a lost password">
+Keep it in a password manager. For important data, add a [recovery key](/kaps/guides/sharing/#recovery-key)
+stored somewhere else.
+</Aside>
 
-## 🎯 Common Examples
+## Check and look inside
 
-<Steps>
+```bash
+kaps verify -i ./vault        # decrypts everything in memory and checks it
+kaps list   -i ./vault        # names and sizes
+```
 
-1. **Basic Directory Encryption**
-   
-   ```shell
-   kaps encrypt -i ./secrets -o ./encrypted -p "mypassword123"
-   ```
+If something was modified, `verify` says what:
 
-2. **Verbose Decryption**
-   
-   ```shell
-   kaps decrypt -i ./encrypted -o ./decrypted -p "mypassword123" --verbose
-   ```
+```text
+error: 1 file is damaged or missing:
+  photos/beach.jpg
+```
 
-3. **Multiple Directory Processing**
-   
-   ```shell
-   for dir in ./dir1 ./dir2 ./dir3; do
-     kaps encrypt -i "$dir" -o "${dir}_encrypted" -p "mypassword123"
-   done
-   ```
+`decrypt` still restores all the other files, and ends with code 4.
 
-</Steps>
+## Change the password
 
-## 💡 Best Practices
+```bash
+kaps rekey -i ./vault
+kaps rekey -i report.pdf.kaps
+```
 
-<CardGrid>
-  <LinkCard title="Password Management">
-    - Use long, random passphrases
-    - Store passwords securely
-    - Don't reuse passwords across different encryptions
-  </LinkCard>
-
-  <LinkCard title="Backup Strategy">
-    - Keep encrypted backups of original files
-    - Test decryption process regularly
-    - Document your encryption workflows
-  </LinkCard>
-</CardGrid>
-
-## ⚠️ Important Notes
-
-- Always verify decrypted files match originals
-- Keep passphrases in a secure password manager
-- Backup encrypted data and passphrases separately
-- Test on small datasets first
-
-## 🔍 Error Handling
-
-<Tabs>
-  <TabItem label="Common Errors" default>
-    ```shell
-    Error: Invalid password
-    Solution: Double-check passphrase
-
-    Error: Permission denied
-    Solution: Check file/directory permissions
-    ```
-  </TabItem>
-  
-  <TabItem label="Recovery Steps">
-    1. Verify input/output paths exist
-    2. Ensure sufficient disk space
-    3. Check file permissions
-    4. Validate passphrase format
-  </TabItem>
-</Tabs>
+It is instant, whatever the size, because the data is not encrypted again. Copies made before the change
+still open with the old password. If somebody else learned it, create a new vault instead.

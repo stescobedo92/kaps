@@ -1,13 +1,13 @@
 ---
-title: KAPS - Secure File Encryption
-description: Enterprise-grade file encryption tool with cross-platform support and secure architecture.
+title: KAPS
+description: Encrypt files and folders, keep encrypted backups in sync, share them with public keys and run programs with encrypted secrets.
 template: splash
 hero:
-  tagline: Protect your sensitive data with military-grade encryption
+  tagline: Encrypt files and folders, keep them in sync and share them safely, with one small program
   image:
     file: ../../assets/houston.webp
   actions:
-    - text: Get Started
+    - text: Get started
       link: /kaps/guides/installation/
       icon: right-arrow
       variant: primary
@@ -19,58 +19,43 @@ hero:
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-## Why KAPS?
-
-<CardGrid stagger>
-  <Card title="Military-Grade Security" icon="seti:lock">
-    AES-256-CBC encryption with PBKDF2 key derivation for maximum protection of your sensitive data.
-  </Card>
-  <Card title="Cross-Platform" icon="laptop">
-    Single binary that runs natively on Windows, Linux, and macOS - no dependencies required.
-  </Card>
-  <Card title="Structure Preserving" icon="seti:folder">
-    Maintains directory hierarchies and metadata during encryption/decryption operations.
-  </Card>
-  <Card title="Developer Friendly" icon="seti:godot">
-    Perfect for CI/CD pipelines, version control, and automated workflows.
-  </Card>
-</CardGrid>
-
-## Quick Start
+## Quick start
 
 ```bash
-# Install KAPS
 cargo install kaps
 
-# Encrypt a directory
-kaps encrypt -i ./secrets -o ./encrypted -p "your-secure-password"
+kaps encrypt -i ./documents -o ./vault     # asks for a password
+kaps sync    -i ./documents -o ./vault     # later: encrypts only what changed
+kaps verify  -i ./vault                    # checks everything, writes nothing
+kaps decrypt -i ./vault -o ./restored
 ```
 
-## Features Overview
+## What you can do
 
 <CardGrid>
-  <Card title="Secure by Default" icon="seti:lock">
-    - AES-256-CBC encryption
-    - PBKDF2 key derivation
-    - Random salt & IV generation
+  <Card title="Encrypt anything" icon="seti:lock">
+    Folders, single files or pipes. Dates and Unix permissions are restored.
   </Card>
-  <Card title="Easy Integration" icon="puzzle">
-    - Command-line interface
-    - Scriptable operations
-    - Batch processing support
+  <Card title="Detect changes" icon="approve-check">
+    Modified, swapped, outdated or missing files are reported by name.
+  </Card>
+  <Card title="Back up quickly" icon="seti:folder">
+    `kaps sync` encrypts only what changed, and survives being interrupted.
+  </Card>
+  <Card title="Share without passwords" icon="puzzle">
+    Encrypt for several public keys. Each person uses their own.
+  </Card>
+  <Card title="Keep secrets off the disk" icon="rocket">
+    `kaps run` gives a program its variables from an encrypted `.env` file.
+  </Card>
+  <Card title="Automate" icon="setting">
+    JSON output, stable exit codes and a GitHub Action.
   </Card>
 </CardGrid>
 
 <CardGrid>
-  <LinkCard 
-    title="Installation Guide" 
-    href="/kaps/guides/installation/"
-    description="Get started with KAPS installation and setup"
-  />
-  <LinkCard 
-    title="Usage Documentation" 
-    href="/kaps/guides/usage/"
-    description="Learn how to use KAPS effectively"
-    variant="minimal"
-  />
+  <LinkCard title="Installation" href="/kaps/guides/installation/" description="Homebrew, Cargo or a ready-made binary" />
+  <LinkCard title="Encrypt and decrypt" href="/kaps/guides/usage/" description="The everyday commands, with examples" />
+  <LinkCard title="Security" href="/kaps/reference/security/" description="How it works and what it does not protect against" />
+  <LinkCard title="Upgrading from 0.1.0" href="/kaps/guides/upgrading/" description="Recover files that 0.1.0 damaged when decrypting" />
 </CardGrid>

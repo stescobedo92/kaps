@@ -1,0 +1,80 @@
+---
+title: Upgrading from 0.1.0
+description: Move 0.1.0 vaults to the new format and recover files that 0.1.0 damaged when decrypting.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+<Aside type="danger" title="0.1.0 damaged files when decrypting">
+Every file restored with 0.1.0 has 32 extra bytes at the start, and the program did not say so. **The vaults
+are fine.** The error was only in `decrypt`, and it is fixed.
+</Aside>
+
+## Move a vault to the new format
+
+<Steps>
+1. Install the new version and check it:
+
+   ```bash
+   cargo install kaps
+   kaps --version        # 0.2.0 or later
+   ```
+2. Restore the old vault. The format is detected automatically:
+
+   ```bash
+   kaps decrypt -i ./old-vault -o ./restored
+   ```
+3. Open a few files to make sure they are right. The old format cannot detect damage by itself.
+4. Encrypt them again, and check the result:
+
+   ```bash
+   kaps encrypt -i ./restored -o ./new-vault
+   kaps verify -i ./new-vault
+   ```
+5. Delete `old-vault` and `restored` when you no longer need them.
+</Steps>
+
+## If you only have the damaged files
+
+If you restored with 0.1.0 and no longer have the vault, remove the first 32 bytes of each file. The rest is
+your original file:
+
+```bash
+tail -c +33 damaged.pdf > recovered.pdf
+```
+
+For a whole folder:
+
+```bash
+cd damaged
+find . -type f -print0 | while IFS= read -r -d '' file; do
+  mkdir -p "../recovered/$(dirname "$file")"
+  tail -c +33 "$file" > "../recovered/$file"
+done
+```
+
+In PowerShell:
+
+```powershell
+$bytes = [IO.File]::ReadAllBytes("$PWD\damaged.pdf")
+[IO.File]::WriteAllBytes("$PWD\recovered.pdf", $bytes[32..($bytes.Length - 1)])
+```
+
+<Aside type="caution">
+Do this only once, and only with files restored by 0.1.0. Keep the damaged ones until you have checked the
+result.
+</Aside>
+
+## "Invalid salt length", or a vault that does not open
+
+If the source folder had a file called `.salt`, for example because it was itself a vault, 0.1.0 replaced the
+salt of the new vault with it. That salt is needed to open the vault, so **it cannot be recovered**. Go back to
+the original folder and encrypt it with the new version, which does not have this problem.
+
+## What changes in your scripts
+
+- The output folder of `encrypt` has to be new or empty. To update a vault, use `kaps sync`.
+- `decrypt` does not replace existing files unless you add `--force`.
+- Encrypted files are now called `name.kaps`.
+- Messages go to standard error, and there are different [exit codes](/kaps/guides/automation/).
+- `-p` still works, with a warning. Use `KAPS_PASSWORD` or `--password-file`.

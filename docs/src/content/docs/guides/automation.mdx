@@ -1,0 +1,112 @@
+---
+title: Scripts and CI
+description: JSON output, exit codes and complete examples for Bash, PowerShell and GitHub Actions.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+## Exit codes
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | Everything went well | |
+| 1 | Reading or writing failed: permissions, disk full, vault in use | Try again |
+| 2 | Wrong options, weak password, or files that would be replaced | Fix the command |
+| 3 | Wrong password or key | Check the credentials |
+| 4 | Data was modified, damaged or is missing | **Alert somebody**, restore a copy |
+| 5 | Not a KAPS file, or a newer format | Check the path, update KAPS |
+
+`kaps run` uses 125, 126 and 127 for its own errors, because the others belong to your program.
+
+## JSON
+
+With `--json` there is one JSON object on standard output, or on standard error if the output is `-`:
+
+```bash
+$ kaps sync -i ./documents -o ./vault --json
+{"added":2,"bytes":35840,"command":"sync","dry_run":false,"missing":[],"removed":0,"skipped":[],"status":"ok","unchanged":118,"updated":1}
+```
+
+Errors have the same shape in every command:
+
+```json
+{
+  "command": "verify",
+  "status": "error",
+  "error": {
+    "code": 4,
+    "kind": "integrity",
+    "message": "1 file is damaged or missing:\n  photos/beach.jpg",
+    "files": ["photos/beach.jpg"]
+  }
+}
+```
+
+`kind` is `io`, `usage`, `credentials`, `integrity` or `format`. Mistakes in the options themselves are
+detected earlier and printed as text, with code 2.
+
+<Tabs>
+  <TabItem label="Bash">
+    ```bash
+    result=$(kaps verify -i ./vault --json) && code=0 || code=$?
+    case $code in
+      0) echo "$(jq .files <<< "$result") files are fine" ;;
+      4) jq -r '.error.files[]' <<< "$result" | mail -s "Damaged backup" admin@example.com ;;
+      *) jq -r .error.message <<< "$result" >&2; exit "$code" ;;
+    esac
+    ```
+  </TabItem>
+  <TabItem label="PowerShell">
+    ```powershell
+    $result = kaps verify -i .\vault --json | ConvertFrom-Json
+    if ($LASTEXITCODE -eq 4) {
+        Write-Warning "Damaged files: $($result.error.files -join ', ')"
+    } elseif ($LASTEXITCODE -ne 0) {
+        throw $result.error.message
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## GitHub Actions
+
+Commit `.env.kaps` and save its password as a
+[secret](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)
+called `KAPS_PASSWORD`. One secret then protects all the others:
+
+```yaml title=".github/workflows/deploy.yml"
+name: Deploy
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: stescobedo92/kaps@v0.2.0
+      - run: kaps run -i .env.kaps -- ./deploy.sh
+        env:
+          KAPS_PASSWORD: ${{ secrets.KAPS_PASSWORD }}
+```
+
+GitHub hides `KAPS_PASSWORD` in the logs, but it does not know the values inside `.env.kaps`: do not print
+them.
+
+The action works on Linux, macOS and Windows, checks the download, and has one option, `version`
+(`latest` by default).
+
+### Encrypt what a job produces
+
+```yaml
+      - run: kaps encrypt -i ./report -o ./report.vault -r "$PUBLIC_KEY"
+        env:
+          PUBLIC_KEY: ${{ vars.KAPS_PUBLIC_KEY }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: report
+          path: report.vault
+```
+
+A public key is not a secret, so this job cannot decrypt anything, even if somebody takes control of it.

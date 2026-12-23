@@ -29,32 +29,70 @@ export default defineConfig({
 			},
 			sidebar: [
 				{
-					label: "Guides",
-					translations: {
-						es: "Guías",
-					},
+					label: "Start here",
+					translations: { es: "Empieza aquí" },
 					items: [
-						// Each item here is one entry in the navigation menu.
 						{
-							label: "Installation Guide",
-							translations: {
-								es: "Guía de Instalación",
-							},
+							label: "Installation",
+							translations: { es: "Instalación" },
 							slug: "guides/installation",
 						},
 						{
-							label: "Features Guide",
-							translations: {
-								es: "Guía de Características",
-							},
+							label: "Features",
+							translations: { es: "Características" },
 							slug: "guides/features",
 						},
 						{
-							label: "Usage Guide",
-							translations: {
-								es: "Guía de Uso",
-							},
+							label: "Upgrading from 0.1.0",
+							translations: { es: "Actualizar desde 0.1.0" },
+							slug: "guides/upgrading",
+						},
+					],
+				},
+				{
+					label: "Guides",
+					translations: { es: "Guías" },
+					items: [
+						{
+							label: "Encrypt and decrypt",
+							translations: { es: "Cifrar y descifrar" },
 							slug: "guides/usage",
+						},
+						{
+							label: "Encrypted backups",
+							translations: { es: "Copias de seguridad" },
+							slug: "guides/backups",
+						},
+						{
+							label: "Share with your team",
+							translations: { es: "Compartir con tu equipo" },
+							slug: "guides/sharing",
+						},
+						{
+							label: "Secrets for programs",
+							translations: { es: "Secretos para programas" },
+							slug: "guides/secrets",
+						},
+						{
+							label: "Scripts and CI",
+							translations: { es: "Scripts y CI" },
+							slug: "guides/automation",
+						},
+					],
+				},
+				{
+					label: "Reference",
+					translations: { es: "Referencia" },
+					items: [
+						{
+							label: "Commands",
+							translations: { es: "Comandos" },
+							slug: "reference/commands",
+						},
+						{
+							label: "Security",
+							translations: { es: "Seguridad" },
+							slug: "reference/security",
 						},
 					],
 				},

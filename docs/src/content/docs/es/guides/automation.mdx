@@ -1,0 +1,112 @@
+---
+title: Scripts y CI
+description: Salida JSON, códigos de salida y ejemplos completos para Bash, PowerShell y GitHub Actions.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+## Códigos de salida
+
+| Código | Significado | Qué hacer |
+|---|---|---|
+| 0 | Todo fue bien | |
+| 1 | Falló la lectura o la escritura: permisos, disco lleno, bóveda en uso | Reintentar |
+| 2 | Opciones incorrectas, contraseña débil o archivos que se reemplazarían | Corregir el comando |
+| 3 | Contraseña o clave incorrecta | Revisar las credenciales |
+| 4 | Hay datos modificados, dañados o que faltan | **Avisar a alguien** y restaurar una copia |
+| 5 | No es un archivo de KAPS, o su formato es más nuevo | Revisar la ruta, actualizar KAPS |
+
+`kaps run` usa 125, 126 y 127 para sus propios errores, porque los demás pertenecen a tu programa.
+
+## JSON
+
+Con `--json` hay un objeto JSON en la salida estándar, o en la salida de errores si la salida es `-`:
+
+```bash
+$ kaps sync -i ./documentos -o ./boveda --json
+{"added":2,"bytes":35840,"command":"sync","dry_run":false,"missing":[],"removed":0,"skipped":[],"status":"ok","unchanged":118,"updated":1}
+```
+
+Los errores tienen la misma forma en todos los comandos:
+
+```json
+{
+  "command": "verify",
+  "status": "error",
+  "error": {
+    "code": 4,
+    "kind": "integrity",
+    "message": "1 file is damaged or missing:\n  fotos/playa.jpg",
+    "files": ["fotos/playa.jpg"]
+  }
+}
+```
+
+`kind` puede ser `io`, `usage`, `credentials`, `integrity` o `format`. Los errores en las propias opciones se
+detectan antes y se muestran como texto, con el código 2.
+
+<Tabs>
+  <TabItem label="Bash">
+    ```bash
+    result=$(kaps verify -i ./boveda --json) && code=0 || code=$?
+    case $code in
+      0) echo "$(jq .files <<< "$result") archivos correctos" ;;
+      4) jq -r '.error.files[]' <<< "$result" | mail -s "Copia dañada" admin@example.com ;;
+      *) jq -r .error.message <<< "$result" >&2; exit "$code" ;;
+    esac
+    ```
+  </TabItem>
+  <TabItem label="PowerShell">
+    ```powershell
+    $result = kaps verify -i .\boveda --json | ConvertFrom-Json
+    if ($LASTEXITCODE -eq 4) {
+        Write-Warning "Archivos dañados: $($result.error.files -join ', ')"
+    } elseif ($LASTEXITCODE -ne 0) {
+        throw $result.error.message
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## GitHub Actions
+
+Sube `.env.kaps` al repositorio y guarda su contraseña como un
+[secreto](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)
+llamado `KAPS_PASSWORD`. Así, un solo secreto protege a todos los demás:
+
+```yaml title=".github/workflows/deploy.yml"
+name: Deploy
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: stescobedo92/kaps@v0.2.0
+      - run: kaps run -i .env.kaps -- ./deploy.sh
+        env:
+          KAPS_PASSWORD: ${{ secrets.KAPS_PASSWORD }}
+```
+
+GitHub oculta `KAPS_PASSWORD` en los registros, pero no conoce los valores que hay dentro de `.env.kaps`: no los
+imprimas.
+
+La acción funciona en Linux, macOS y Windows, comprueba la descarga y tiene una opción, `version` (por defecto,
+`latest`).
+
+### Cifrar lo que produce un trabajo
+
+```yaml
+      - run: kaps encrypt -i ./informe -o ./informe.vault -r "$PUBLIC_KEY"
+        env:
+          PUBLIC_KEY: ${{ vars.KAPS_PUBLIC_KEY }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: informe
+          path: informe.vault
+```
+
+Una clave pública no es un secreto, así que este trabajo no puede descifrar nada, aunque alguien tome el control.

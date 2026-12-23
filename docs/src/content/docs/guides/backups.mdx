@@ -1,0 +1,100 @@
+---
+title: Encrypted backups
+description: Keep a vault up to date with kaps sync, schedule it and copy it to the cloud.
+---
+
+import { Tabs, TabItem, Aside, Steps } from '@astrojs/starlight/components';
+
+## Update a vault
+
+Create the vault once, then use `sync`:
+
+```bash
+kaps encrypt -i ~/documents -o /mnt/backup/documents     # the first time
+kaps sync    -i ~/documents -o /mnt/backup/documents     # from then on
+```
+
+```text
+✔ 2 added, 1 updated, 0 removed, 1840 unchanged (3.40 MiB encrypted)
+```
+
+Unchanged files are not touched, so cloud programs only upload what is new.
+
+| Option | What it does |
+|---|---|
+| `--dry-run` | Shows the changes: `+` new, `~` changed, `-` removed |
+| `--delete` | Also removes from the vault what you deleted from the source |
+| `--checksum` | Compares contents instead of size and date. Slower, but finds every change |
+| `--exclude` | Leaves files out, like [`.kapsignore`](/kaps/guides/usage/#leave-files-out) |
+
+<Aside title="Deleted files are kept by default">
+If you delete a file by accident, the backup still has it. When you do want an exact copy, use `--delete`,
+and try it first with `--dry-run`. If the source is empty, `--delete` stops with an error: it is usually a
+disk that was not mounted.
+</Aside>
+
+You can stop a `sync` at any moment, or lose power. The next command finishes the update or discards it,
+and the vault keeps working.
+
+## Copy it to the cloud
+
+The vault is already encrypted, so any storage works. With [rclone](https://rclone.org/):
+
+```bash
+kaps sync -i ~/documents -o ~/vaults/documents --password-file ~/.config/kaps/password
+rclone sync ~/vaults/documents remote:backup/documents
+```
+
+Combine it with `--hide-names` when you create the vault if the provider should not see the names.
+
+## Schedule it
+
+<Tabs>
+  <TabItem label="Linux and macOS (cron)">
+    ```bash title="~/bin/backup.sh"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export KAPS_PASSWORD="$(cat ~/.config/kaps/password)"
+
+    kaps sync -i ~/documents -o /mnt/backup/documents --quiet
+    # On the first day of each month, check everything
+    if [ "$(date +%d)" = 01 ]; then kaps verify -i /mnt/backup/documents --quiet; fi
+    ```
+
+    ```bash
+    chmod 700 ~/bin/backup.sh
+    crontab -e        # and add the next line, for every day at 13:00
+    # 0 13 * * * ~/bin/backup.sh
+    ```
+
+    With `--quiet` only errors are printed, and cron sends them to you by mail.
+  </TabItem>
+  <TabItem label="Windows (Task Scheduler)">
+    ```powershell
+    $kaps = (Get-Command kaps).Source
+    $options = "sync -i `"$HOME\Documents`" -o E:\backup\documents --password-file `"$HOME\.kaps-password`" --quiet"
+    $action = New-ScheduledTaskAction -Execute $kaps -Argument $options
+    $trigger = New-ScheduledTaskTrigger -Daily -At 13:00
+    Register-ScheduledTask -TaskName "Encrypted backup" -Action $action -Trigger $trigger
+    ```
+  </TabItem>
+</Tabs>
+
+## Test the restore
+
+A backup that has never been restored is only a hope. From time to time:
+
+<Steps>
+1. Check the whole vault:
+
+   ```bash
+   kaps verify -i /mnt/backup/documents
+   ```
+2. Restore it somewhere else and compare:
+
+   ```bash
+   kaps decrypt -i /mnt/backup/documents -o /tmp/restore-test
+   diff -r ~/documents /tmp/restore-test
+   ```
+3. Delete the test copy, which is not encrypted.
+</Steps>

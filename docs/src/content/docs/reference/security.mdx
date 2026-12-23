@@ -1,0 +1,81 @@
+---
+title: Security
+description: How KAPS encrypts, what it protects against, what it does not, and the file format.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside>
+KAPS uses well-known algorithms from the [RustCrypto](https://github.com/RustCrypto) and
+[dalek](https://github.com/dalek-cryptography) projects, but **it has not had an external audit**. Take that
+into account if your data is very sensitive.
+</Aside>
+
+## What it protects against
+
+Somebody who gets your vault, for example a cloud provider or whoever finds a lost disk:
+
+- **Cannot read** the contents without the password or a key.
+- **Cannot change** anything without being noticed: modified, cut, swapped, missing or replaced files are
+  reported, also when they are replaced by an older version of the same file.
+- **Cannot write outside** the folder where you restore, even if the vault was made to try it.
+
+## What it does not protect against
+
+- **A weak password.** Argon2id makes each guess expensive, but it cannot save a password that is in a list.
+- **An infected computer.** Whoever controls it can read your files and your password.
+- **Going back in time.** If the *whole* vault is replaced by an old copy of itself, it is still a valid vault.
+- **Metadata.** Sizes, dates of the encrypted files, their number and the public keys are visible. So are
+  names, without `--hide-names`.
+- **Access that already existed.** `rekey` and `recipients remove` do not change the internal key. For that,
+  [create a new vault](/kaps/guides/sharing/#add-and-remove-people).
+- **Knowing who encrypted it.** Anybody can encrypt for your public key.
+- **Traces of the originals.** KAPS does not delete them, and deleted files can often be recovered. Use full
+  disk encryption as well.
+
+## How it works
+
+Each vault or file has a random 256-bit **master key**. The header stores it encrypted once for each way in:
+
+| Way in | How the master key is protected |
+|---|---|
+| Password | Argon2id (64 MiB, 3 passes, 4 lanes, 128-bit salt) and XChaCha20-Poly1305 |
+| Public key | X25519 with an ephemeral key, HKDF-SHA256 and XChaCha20-Poly1305 |
+
+That is why changing passwords or people is instant. The header is signed with HMAC-SHA256, using a key derived
+from the master key.
+
+**Contents** are encrypted in 64 KiB chunks with XChaCha20-Poly1305 and the
+[STREAM](https://eprint.iacr.org/2015/189) construction, which detects chunks that are missing, repeated or out
+of order. Each file, and each new version of it, has its own key, derived with HKDF-SHA256 from the master key
+and a random 256-bit salt.
+
+**The index** is encrypted too. It holds the name, size, date, permissions, SHA-256 and salt of every file. The
+salt identifies the exact version, and that is how a swapped or outdated file is noticed.
+
+## Safe updates
+
+`sync` writes the new files as `*.kaps.tmp` and then saves `kaps.index.next`. Before that moment, an
+interruption leaves the vault as it was. After it, the next command finishes the update. `kaps.lock` prevents
+two processes from changing a vault at the same time.
+
+## File format
+
+Version 2. Numbers are big-endian.
+
+| File | Content |
+|---|---|
+| `kaps.vault` | Header, in JSON |
+| `kaps.index` | `KAPS`, version (1 byte), `I`, salt (32 bytes), encrypted chunks |
+| `*.kaps` in a vault | `KAPS`, version, `D`, salt, encrypted chunks |
+| Single file | `KAPS`, version, `B`, header length (4 bytes), header, salt, encrypted chunks |
+
+Each chunk is 65,536 bytes plus a 16-byte tag; the last one can be shorter. The key (32 bytes) and the nonce
+prefix (19 bytes) come from HKDF-SHA256, with `kaps/v2/stream/Data`, `Index` or `Blob` as context. The nonce is
+the prefix, a 32-bit counter and one byte that is 1 in the last chunk.
+
+Version 1, from KAPS 0.1.0, used AES-256-CBC and PBKDF2 without authentication. It can be read, but not written.
+
+## Report a problem
+
+See the [security policy](https://github.com/stescobedo92/kaps/blob/master/docs/SECURITY.md).

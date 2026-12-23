@@ -1,0 +1,79 @@
+---
+title: Actualizar desde 0.1.0
+description: Pasa tus bóvedas de 0.1.0 al formato nuevo y recupera los archivos que 0.1.0 dañó al descifrar.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+<Aside type="danger" title="0.1.0 dañaba los archivos al descifrar">
+Todos los archivos restaurados con 0.1.0 tienen 32 bytes de más al principio, y el programa no avisaba. **Las
+bóvedas están bien.** El error estaba solo en `decrypt`, y ya está corregido.
+</Aside>
+
+## Pasar una bóveda al formato nuevo
+
+<Steps>
+1. Instala la versión nueva y compruébala:
+
+   ```bash
+   cargo install kaps
+   kaps --version        # 0.2.0 o posterior
+   ```
+2. Restaura la bóveda antigua. El formato se detecta solo:
+
+   ```bash
+   kaps decrypt -i ./boveda-antigua -o ./restaurado
+   ```
+3. Abre algunos archivos para asegurarte de que están bien. El formato antiguo no puede detectar daños por sí mismo.
+4. Vuelve a cifrarlos y comprueba el resultado:
+
+   ```bash
+   kaps encrypt -i ./restaurado -o ./boveda-nueva
+   kaps verify -i ./boveda-nueva
+   ```
+5. Borra `boveda-antigua` y `restaurado` cuando ya no los necesites.
+</Steps>
+
+## Si solo tienes los archivos dañados
+
+Si restauraste con 0.1.0 y ya no tienes la bóveda, quita los primeros 32 bytes de cada archivo. El resto es tu
+archivo original:
+
+```bash
+tail -c +33 danado.pdf > recuperado.pdf
+```
+
+Para una carpeta entera:
+
+```bash
+cd danados
+find . -type f -print0 | while IFS= read -r -d '' file; do
+  mkdir -p "../recuperados/$(dirname "$file")"
+  tail -c +33 "$file" > "../recuperados/$file"
+done
+```
+
+En PowerShell:
+
+```powershell
+$bytes = [IO.File]::ReadAllBytes("$PWD\danado.pdf")
+[IO.File]::WriteAllBytes("$PWD\recuperado.pdf", $bytes[32..($bytes.Length - 1)])
+```
+
+<Aside type="caution" title="Cuidado">
+Hazlo una sola vez, y solo con archivos restaurados por 0.1.0. Conserva los dañados hasta comprobar el resultado.
+</Aside>
+
+## "Invalid salt length", o una bóveda que no se abre
+
+Si la carpeta de origen tenía un archivo llamado `.salt`, por ejemplo porque ya era una bóveda, 0.1.0 reemplazó con
+él la sal de la bóveda nueva. Esa sal es necesaria para abrirla, así que **no se puede recuperar**. Vuelve a la
+carpeta original y cífrala con la versión nueva, que no tiene este problema.
+
+## Qué cambia en tus scripts
+
+- La carpeta de salida de `encrypt` tiene que ser nueva o estar vacía. Para actualizar una bóveda, usa `kaps sync`.
+- `decrypt` no reemplaza archivos que ya existen, salvo con `--force`.
+- Los archivos cifrados ahora se llaman `nombre.kaps`.
+- Los mensajes van a la salida de errores, y hay distintos [códigos de salida](/kaps/es/guides/automation/).
+- `-p` sigue funcionando, con un aviso. Usa `KAPS_PASSWORD` o `--password-file`.

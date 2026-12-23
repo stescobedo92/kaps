@@ -1,0 +1,100 @@
+---
+title: Copias de seguridad cifradas
+description: Mantén una bóveda al día con kaps sync, prográmalo y llévala a la nube.
+---
+
+import { Tabs, TabItem, Aside, Steps } from '@astrojs/starlight/components';
+
+## Actualizar una bóveda
+
+Crea la bóveda una vez y después usa `sync`:
+
+```bash
+kaps encrypt -i ~/documentos -o /mnt/copia/documentos     # la primera vez
+kaps sync    -i ~/documentos -o /mnt/copia/documentos     # a partir de entonces
+```
+
+```text
+✔ 2 added, 1 updated, 0 removed, 1840 unchanged (3.40 MiB encrypted)
+```
+
+Los archivos que no cambiaron no se tocan, así que los programas de la nube solo suben lo nuevo.
+
+| Opción | Qué hace |
+|---|---|
+| `--dry-run` | Muestra los cambios: `+` nuevo, `~` modificado, `-` eliminado |
+| `--delete` | Quita también de la bóveda lo que borraste del origen |
+| `--checksum` | Compara el contenido en vez del tamaño y la fecha. Más lento, pero encuentra todo |
+| `--exclude` | Deja archivos fuera, igual que [`.kapsignore`](/kaps/es/guides/usage/#dejar-archivos-fuera) |
+
+<Aside title="Los archivos borrados se conservan por defecto">
+Si borras un archivo sin querer, la copia aún lo tiene. Cuando quieras una copia exacta, usa `--delete`, y
+pruébalo antes con `--dry-run`. Si el origen está vacío, `--delete` se detiene con un error: casi siempre es un
+disco sin montar.
+</Aside>
+
+Puedes detener un `sync` en cualquier momento, o quedarte sin luz. El siguiente comando termina la
+actualización o la descarta, y la bóveda sigue funcionando.
+
+## Llevarla a la nube
+
+La bóveda ya está cifrada, así que sirve cualquier almacenamiento. Con [rclone](https://rclone.org/):
+
+```bash
+kaps sync -i ~/documentos -o ~/bovedas/documentos --password-file ~/.config/kaps/password
+rclone sync ~/bovedas/documentos remoto:copia/documentos
+```
+
+Si el proveedor no debe ver los nombres, crea la bóveda con `--hide-names`.
+
+## Programarla
+
+<Tabs>
+  <TabItem label="Linux y macOS (cron)">
+    ```bash title="~/bin/copia.sh"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export KAPS_PASSWORD="$(cat ~/.config/kaps/password)"
+
+    kaps sync -i ~/documentos -o /mnt/copia/documentos --quiet
+    # El primer día de cada mes, comprobarlo todo
+    if [ "$(date +%d)" = 01 ]; then kaps verify -i /mnt/copia/documentos --quiet; fi
+    ```
+
+    ```bash
+    chmod 700 ~/bin/copia.sh
+    crontab -e        # y añade la línea siguiente, para cada día a las 13:00
+    # 0 13 * * * ~/bin/copia.sh
+    ```
+
+    Con `--quiet` solo se muestran los errores, y cron te los envía por correo.
+  </TabItem>
+  <TabItem label="Windows (Programador de tareas)">
+    ```powershell
+    $kaps = (Get-Command kaps).Source
+    $options = "sync -i `"$HOME\Documents`" -o E:\copia\documentos --password-file `"$HOME\.kaps-password`" --quiet"
+    $action = New-ScheduledTaskAction -Execute $kaps -Argument $options
+    $trigger = New-ScheduledTaskTrigger -Daily -At 13:00
+    Register-ScheduledTask -TaskName "Copia cifrada" -Action $action -Trigger $trigger
+    ```
+  </TabItem>
+</Tabs>
+
+## Prueba a restaurar
+
+Una copia que nunca se ha restaurado es solo una esperanza. De vez en cuando:
+
+<Steps>
+1. Comprueba toda la bóveda:
+
+   ```bash
+   kaps verify -i /mnt/copia/documentos
+   ```
+2. Restáurala en otro sitio y compara:
+
+   ```bash
+   kaps decrypt -i /mnt/copia/documentos -o /tmp/prueba
+   diff -r ~/documentos /tmp/prueba
+   ```
+3. Borra la copia de prueba, que no está cifrada.
+</Steps>

@@ -1,111 +1,176 @@
 ---
-title: KAPS - Uso
-description: 'Flujos de trabajo de cifrado/descifrado seguro de directorios con KAPS'
-i18nReady: true
+title: Cifrar y descifrar
+description: Uso diario de KAPS con carpetas, archivos sueltos y tuberías, y todas las formas de dar la contraseña.
 ---
 
-import { Tabs, TabItem, FileTree, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components';
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
 
-## 📖 Resumen de Comandos
+## Carpetas
+
+```bash
+kaps encrypt -i ./documentos -o ./boveda
+```
+
+KAPS pide la contraseña dos veces y crea una **bóveda**: una carpeta con un archivo cifrado por cada original.
+
+```text
+documentos/                boveda/
+├── impuestos.xlsx         ├── kaps.vault          quién puede abrirla
+└── fotos/                 ├── kaps.index          lista cifrada de archivos
+    └── playa.jpg          ├── impuestos.xlsx.kaps
+                           └── fotos/
+                               └── playa.jpg.kaps
+```
+
+La carpeta de salida tiene que ser nueva o estar vacía. Para actualizar una bóveda que ya existe, usa
+[`kaps sync`](/kaps/es/guides/backups/).
+
+Para recuperar tus archivos:
+
+```bash
+kaps decrypt -i ./boveda -o ./restaurado
+```
+
+Nunca se reemplazan archivos que ya existen, salvo que añadas `--force`.
+
+### Ocultar también los nombres
+
+Los nombres de archivo se ven por defecto. Es cómodo, pero pueden revelar mucho. Con `--hide-names` se guardan
+con nombres aleatorios:
+
+```bash
+kaps encrypt -i ./documentos -o ./boveda --hide-names
+kaps list -i ./boveda          # los nombres reales, para quien tenga la contraseña
+```
+
+Los tamaños y la cantidad de archivos se siguen viendo.
+
+### Dejar archivos fuera
+
+Pon un archivo `.kapsignore` en la carpeta de origen. Funciona como `.gitignore`:
+
+```text title=".kapsignore"
+node_modules/
+*.log
+!importante.log
+/build
+```
+
+O excluye algo solo por esta vez:
+
+```bash
+kaps encrypt -i ./proyecto -o ./boveda --exclude 'target/' --exclude '*.iso'
+```
+
+Con `--dry-run` ves qué se cifraría, sin necesidad de contraseña:
+
+```bash
+$ kaps encrypt -i ./proyecto -o ./boveda --dry-run
++ .kapsignore
++ README.md
++ src/main.rs
+✔ 3 files would change (4.21 KiB)
+```
+
+<Aside title="Nota">
+Los archivos `.gitignore` no se usan: sería una sorpresa desagradable que una copia de seguridad omitiera sin
+avisar lo que Git ignora, como `.env`.
+</Aside>
+
+## Archivos sueltos
+
+```bash
+kaps encrypt -i informe.pdf -o informe.pdf.kaps
+kaps decrypt -i informe.pdf.kaps -o informe.pdf
+```
+
+## Tuberías
+
+Un `-` significa entrada o salida estándar, así que KAPS se combina con otros programas:
+
+```bash
+# Cifrar un volcado de base de datos sin dejar una copia sin cifrar en el disco
+pg_dump mibd | gzip | kaps encrypt -i - -o mibd.sql.gz.kaps
+
+# Y restaurarlo
+kaps decrypt -i mibd.sql.gz.kaps -o - | gunzip | psql mibd
+
+# Enviar una carpeta a otro equipo como un solo archivo cifrado
+tar -cz ./proyecto | kaps encrypt -i - -o - | ssh servidor 'cat > proyecto.tar.gz.kaps'
+```
+
+<Aside type="caution" title="Cuidado">
+Al descifrar hacia una tubería, los datos salen antes de haber comprobado el final del archivo. Si estaba
+cortado, KAPS termina con el código 4, así que compruébalo: en Bash, usa `set -o pipefail`. Al escribir en un
+archivo no hay ese problema, porque el archivo solo aparece si todo fue bien.
+</Aside>
+
+En Windows PowerShell 5.1 las tuberías estropean los datos binarios. Usa archivos, o PowerShell 7.4 o posterior.
+
+## Formas de dar la contraseña
 
 <Tabs>
-  <TabItem label="Cifrar" default>
-    ```shell
-    kaps encrypt \
-      --input <directorio_origen> \
-      --output <directorio_cifrado> \
-      --password "TuFraseSegura!"
-    ```
-    _Crea una copia cifrada manteniendo la estructura original_
-  </TabItem>
+  <TabItem label="Preguntar">
+    Es lo normal. No se guarda en ningún sitio.
 
-  <TabItem label="Descifrar">
-    ```shell
-    kaps decrypt \
-      --input <directorio_cifrado> \
-      --output <directorio_descifrado> \
-      --password "TuFraseSegura!"
+    ```bash
+    kaps verify -i ./boveda
     ```
-    _Restaura los archivos originales con integridad de metadatos_
+  </TabItem>
+  <TabItem label="Archivo">
+    Para tareas programadas. Protege el archivo con `chmod 600`.
+
+    ```bash
+    kaps verify -i ./boveda --password-file ~/.config/kaps/password
+    ```
+  </TabItem>
+  <TabItem label="Variable">
+    Para CI y contenedores.
+
+    ```bash
+    export KAPS_PASSWORD="$(pass show copias/kaps)"
+    kaps verify -i ./boveda
+    ```
+  </TabItem>
+  <TabItem label="Opción (evítala)">
+    `--password` se queda en el historial de la terminal y otros programas pueden verla.
+
+    ```bash
+    kaps verify -i ./boveda --password 'Solo-Para-Pruebas-1'
+    ```
   </TabItem>
 </Tabs>
 
-## 🧰 Opciones Principales
+Las contraseñas nuevas necesitan 12 caracteres, una mayúscula y un número o símbolo. Una frase funciona bien:
+`Mi gato come 7 veces al dia`.
 
-| Opción | Descripción | Requerido |
-|--------|-------------|-----------|
-| `--input`, `-i` | Directorio fuente a procesar | ✅ Sí |
-| `--output`, `-o` | Destino para los resultados | ✅ Sí |
-| `--password`, `-p` | Frase de cifrado | ✅ Sí |
-| `--verbose`, `-v` | Mostrar progreso detallado | ❌ No |
-| `--help`, `-h` | Mostrar información de ayuda | ❌ No |
+<Aside type="danger" title="No hay forma de recuperar una contraseña perdida">
+Guárdala en un gestor de contraseñas. Si los datos son importantes, añade una
+[clave de recuperación](/kaps/es/guides/sharing/#clave-de-recuperación) y guárdala en otro sitio.
+</Aside>
 
-## 🎯 Ejemplos Comunes
+## Comprobar y mirar dentro
 
-<Steps>
+```bash
+kaps verify -i ./boveda        # lo descifra todo en memoria y lo comprueba
+kaps list   -i ./boveda        # nombres y tamaños
+```
 
-1. **Cifrado Básico de Directorio**
-   
-   ```shell
-   kaps encrypt -i ./secretos -o ./cifrado -p "micontraseña123"
-   ```
+Si algo se modificó, `verify` dice qué:
 
-2. **Descifrado con Detalles**
-   
-   ```shell
-   kaps decrypt -i ./cifrado -o ./descifrado -p "micontraseña123" --verbose
-   ```
+```text
+error: 1 file is damaged or missing:
+  fotos/playa.jpg
+```
 
-3. **Procesamiento de Múltiples Directorios**
-   
-   ```shell
-   for dir in ./dir1 ./dir2 ./dir3; do
-     kaps encrypt -i "$dir" -o "${dir}_cifrado" -p "micontraseña123"
-   done
-   ```
+`decrypt` restaura de todos modos los demás archivos y termina con el código 4.
 
-</Steps>
+## Cambiar la contraseña
 
-## 💡 Mejores Prácticas
+```bash
+kaps rekey -i ./boveda
+kaps rekey -i informe.pdf.kaps
+```
 
-<CardGrid>
-  <LinkCard title="Gestión de Contraseñas">
-    - Usa frases de paso largas y aleatorias
-    - Almacena las contraseñas de forma segura
-    - No reutilices contraseñas entre diferentes cifrados
-  </LinkCard>
-
-  <LinkCard title="Estrategia de Respaldo">
-    - Mantén copias de respaldo cifradas de los archivos originales
-    - Prueba el proceso de descifrado regularmente
-    - Documenta tus flujos de trabajo de cifrado
-  </LinkCard>
-</CardGrid>
-
-## ⚠️ Notas Importantes
-
-- Siempre verifica que los archivos descifrados coincidan con los originales
-- Mantén las frases de paso en un gestor de contraseñas seguro
-- Respalda los datos cifrados y las frases de paso por separado
-- Prueba primero con conjuntos pequeños de datos
-
-## 🔍 Manejo de Errores
-
-<Tabs>
-  <TabItem label="Errores Comunes" default>
-    ```shell
-    Error: Contraseña inválida
-    Solución: Verifica la frase de paso
-
-    Error: Permiso denegado
-    Solución: Verifica los permisos de archivos/directorios
-    ```
-  </TabItem>
-  
-  <TabItem label="Pasos de Recuperación">
-    1. Verifica que existan las rutas de entrada/salida
-    2. Asegura suficiente espacio en disco
-    3. Revisa los permisos de archivos
-    4. Valida el formato de la frase de paso
-  </TabItem>
-</Tabs>
+Es instantáneo, sea cual sea el tamaño, porque los datos no se vuelven a cifrar. Las copias hechas antes del
+cambio se siguen abriendo con la contraseña antigua. Si alguien más la descubrió, crea una bóveda nueva.

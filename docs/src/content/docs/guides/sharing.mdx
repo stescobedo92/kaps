@@ -1,0 +1,95 @@
+---
+title: Share with your team
+description: Use public keys so that several people can open the same vault without sharing a password.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Each person has two keys: a **secret** one, which never leaves their computer, and a **public** one, which
+can be given to anybody. What is encrypted with a public key only opens with its secret key.
+
+## Send a file to somebody
+
+<Steps>
+1. Ana creates her keys and sends the public one, by any means:
+
+   ```bash
+   $ kaps keygen -o ~/.kaps.key
+   kaps-pub-Zk3v...
+   ✔ secret key saved in /home/ana/.kaps.key; share only the public key
+   ```
+2. Luis encrypts for that key. He needs no password:
+
+   ```bash
+   kaps encrypt -i contract.pdf -o contract.pdf.kaps -r kaps-pub-Zk3v...
+   ```
+3. Ana opens it:
+
+   ```bash
+   kaps decrypt -i contract.pdf.kaps -o contract.pdf --identity ~/.kaps.key
+   ```
+</Steps>
+
+<Aside type="caution">
+Make sure the public key really belongs to who you think, for example by reading a few characters over the
+phone. Also, encryption does not prove who sent a file: anybody can encrypt for a public key.
+</Aside>
+
+To avoid writing `--identity` every time:
+
+```bash
+export KAPS_IDENTITY=~/.kaps.key
+```
+
+## A vault for several people
+
+Keep the public keys in a file. It has no secrets, so it can live in Git:
+
+```text title="team.txt"
+# Ana
+kaps-pub-Zk3v...
+# Luis
+kaps-pub-9aQx...
+```
+
+```bash
+kaps encrypt -i ./contracts -o ./vault -R team.txt
+```
+
+Any of them can now decrypt, `sync` and manage the vault with their own key.
+
+### Add and remove people
+
+```bash
+kaps recipients list   -i ./vault
+kaps recipients add    -i ./vault -r kaps-pub-NEW...  --identity ~/.kaps.key
+kaps recipients remove -i ./vault -r kaps-pub-9aQx... --identity ~/.kaps.key
+```
+
+These changes are instant because the data is not encrypted again.
+
+<Aside type="caution" title="Removing somebody does not erase what they already had">
+A person who had access may have kept a copy, or the internal key of the vault. If that matters, decrypt it
+and create a new vault with the current team, which has a completely new key:
+
+```bash
+kaps decrypt -i ./vault -o ./contracts --identity ~/.kaps.key
+kaps encrypt -i ./contracts -o ./new-vault -R team.txt
+```
+</Aside>
+
+## Recovery key
+
+A password and keys can be combined, and any of them opens the vault. This gives you a second way in if you
+forget the password:
+
+```bash
+kaps keygen -o recovery.key                              # store it on a USB drive, in a safe...
+kaps recipients add -i ./vault -r kaps-pub-RECOVERY...   # asks for the password
+```
+
+Or from the start, with `--with-password`:
+
+```bash
+kaps encrypt -i ./documents -o ./vault -r kaps-pub-RECOVERY... --with-password
+```

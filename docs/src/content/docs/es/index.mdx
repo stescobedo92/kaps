@@ -1,13 +1,13 @@
 ---
-title: KAPS - Cifrado Seguro de Archivos
-description: Herramienta de cifrado de archivos de nivel empresarial con compatibilidad multiplataforma y arquitectura segura.
+title: KAPS
+description: Cifra archivos y carpetas, mantén copias de seguridad cifradas al día, compártelas con claves públicas y ejecuta programas con secretos cifrados.
 template: splash
 hero:
-  tagline: Protege tus datos sensibles con cifrado de grado militar
+  tagline: Cifra archivos y carpetas, mantenlos al día y compártelos con seguridad, con un solo programa pequeño
   image:
     file: ../../../assets/houston.webp
   actions:
-    - text: Comenzar
+    - text: Empezar
       link: /kaps/es/guides/installation/
       icon: right-arrow
       variant: primary
@@ -19,58 +19,43 @@ hero:
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-## ¿Por qué KAPS?
-
-<CardGrid stagger>
-  <Card title="Seguridad de Grado Militar" icon="seti:lock">
-    Cifrado AES-256-CBC con derivación de claves PBKDF2 para máxima protección de tus datos sensibles.
-  </Card>
-  <Card title="Multiplataforma" icon="laptop">
-    Ejecutable único que funciona nativamente en Windows, Linux y macOS - sin dependencias adicionales.
-  </Card>
-  <Card title="Preservación de Estructura" icon="seti:folder">
-    Mantiene las jerarquías de directorios y metadatos durante las operaciones de cifrado/descifrado.
-  </Card>
-  <Card title="Amigable para Desarrolladores" icon="seti:godot">
-    Perfecto para pipelines CI/CD, control de versiones y flujos de trabajo automatizados.
-  </Card>
-</CardGrid>
-
-## Inicio Rápido
+## Inicio rápido
 
 ```bash
-# Instalar KAPS
 cargo install kaps
 
-# Cifrar un directorio
-kaps encrypt -i ./secretos -o ./cifrado -p "tu-contraseña-segura"
+kaps encrypt -i ./documentos -o ./boveda     # pide una contraseña
+kaps sync    -i ./documentos -o ./boveda     # después: cifra solo lo que cambió
+kaps verify  -i ./boveda                     # lo comprueba todo sin escribir nada
+kaps decrypt -i ./boveda -o ./restaurado
 ```
 
-## Resumen de Características
+## Qué puedes hacer
 
 <CardGrid>
-  <Card title="Seguro por Defecto" icon="seti:lock">
-    - Cifrado AES-256-CBC
-    - Derivación de claves PBKDF2
-    - Generación aleatoria de salt & IV
+  <Card title="Cifrar cualquier cosa" icon="seti:lock">
+    Carpetas, archivos sueltos o tuberías. Se restauran las fechas y los permisos de Unix.
   </Card>
-  <Card title="Fácil Integración" icon="puzzle">
-    - Interfaz de línea de comandos
-    - Operaciones programables
-    - Soporte para procesamiento por lotes
+  <Card title="Detectar cambios" icon="approve-check">
+    Te dice qué archivos se modificaron, se intercambiaron, son antiguos o faltan.
+  </Card>
+  <Card title="Hacer copias rápidas" icon="seti:folder">
+    `kaps sync` cifra solo lo que cambió, y soporta que lo interrumpan.
+  </Card>
+  <Card title="Compartir sin contraseñas" icon="puzzle">
+    Cifra para varias claves públicas. Cada persona usa la suya.
+  </Card>
+  <Card title="Secretos fuera del disco" icon="rocket">
+    `kaps run` entrega a un programa sus variables desde un archivo `.env` cifrado.
+  </Card>
+  <Card title="Automatizar" icon="setting">
+    Salida JSON, códigos de salida estables y una GitHub Action.
   </Card>
 </CardGrid>
 
 <CardGrid>
-  <LinkCard 
-    title="Guía de Instalación" 
-    href="/kaps/es/guides/installation/"
-    description="Comienza con la instalación y configuración de KAPS"
-  />
-  <LinkCard 
-    title="Documentación de Uso" 
-    href="/kaps/es/guides/usage/"
-    description="Aprende a utilizar KAPS efectivamente"
-    variant="minimal"
-  />
+  <LinkCard title="Instalación" href="/kaps/es/guides/installation/" description="Homebrew, Cargo o un binario ya preparado" />
+  <LinkCard title="Cifrar y descifrar" href="/kaps/es/guides/usage/" description="Los comandos de cada día, con ejemplos" />
+  <LinkCard title="Seguridad" href="/kaps/es/reference/security/" description="Cómo funciona y contra qué no protege" />
+  <LinkCard title="Actualizar desde 0.1.0" href="/kaps/es/guides/upgrading/" description="Recupera los archivos que 0.1.0 dañó al descifrar" />
 </CardGrid>

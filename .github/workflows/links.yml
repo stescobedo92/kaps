@@ -1,46 +1,36 @@
-name: Link Checking Workflow
+name: Link check
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   pull_request:
-    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: links-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  linkChecker:
+  links:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Restore lychee cache
-        uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .lycheecache
-          key: cache-lychee-${{ github.sha }}
-          restore-keys: cache-lychee-
+          key: lychee-${{ github.sha }}
+          restore-keys: lychee-
 
-      - name: Link Checker
-        id: lychee
-        uses: lycheeverse/lychee-action@v1.10.0
+      # Links between documentation pages (/kaps/...) are checked against the published site.
+      - uses: lycheeverse/lychee-action@v2
         with:
-          args: "--cache --max-cache-age 1d ."
+          args: >-
+            --cache --max-cache-age 1d --no-progress
+            --root-dir ${{ github.workspace }}
+            --remap "file://${{ github.workspace }}/kaps/ https://stescobedo92.github.io/kaps/"
+            "**/*.md" "**/*.mdx"
           fail: true
-
-      - name: Create Issue From File
-        if: env.lychee_exit_code != 0
-        uses: peter-evans/create-issue-from-file@v5
-        with:
-          title: Link Checker Report
-          content-filepath: ./lychee/out.md
-          labels: report, automated issue
-
-      - name: Save lychee cache
-        uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: .lycheecache
-          key: ${{ steps.restore-cache.outputs.cache-primary-key }}

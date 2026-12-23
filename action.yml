@@ -1,0 +1,48 @@
+name: Install KAPS
+description: Install the kaps encryption tool, to decrypt files or run commands with encrypted secrets
+author: Sergio Triana Escobedo
+branding:
+  icon: lock
+  color: blue
+
+inputs:
+  version:
+    description: Version to install, for example v0.2.0
+    default: latest
+
+outputs:
+  version:
+    description: Installed version
+    value: ${{ steps.install.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64)   file=kaps-x86_64-unknown-linux-musl.tar.gz ;;
+          Linux-ARM64) file=kaps-aarch64-unknown-linux-musl.tar.gz ;;
+          macOS-X64)   file=kaps-x86_64-apple-darwin.tar.gz ;;
+          macOS-ARM64) file=kaps-aarch64-apple-darwin.tar.gz ;;
+          Windows-*)   file=kaps-x86_64-pc-windows-msvc.zip ;;
+          *) echo "::error::kaps has no binary for $RUNNER_OS $RUNNER_ARCH"; exit 1 ;;
+        esac
+        base=https://github.com/stescobedo92/kaps/releases
+        if [ "$VERSION" = latest ]; then url="$base/latest/download"; else url="$base/download/v${VERSION#v}"; fi
+
+        dir="$RUNNER_TEMP/kaps-bin"
+        mkdir -p "$dir" && cd "$dir"
+        curl -fsSL --retry 3 -O "$url/$file" -O "$url/sha256sums.txt"
+        grep -F " $file" sha256sums.txt > expected.txt
+        if command -v sha256sum > /dev/null; then sha256sum -c expected.txt; else shasum -a 256 -c expected.txt; fi
+        case "$file" in *.zip) unzip -qo "$file" ;; *) tar -xzf "$file" ;; esac
+
+        if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$dir" >> "$GITHUB_PATH"; else echo "$dir" >> "$GITHUB_PATH"; fi
+        installed=$(./kaps --version)
+        echo "version=${installed#kaps }" >> "$GITHUB_OUTPUT"
+        echo "Installed $installed"

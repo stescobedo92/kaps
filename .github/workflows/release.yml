@@ -1,0 +1,115 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          # musl builds are static: they run on any Linux distribution.
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-apple-darwin, os: macos-latest }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the crate version
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+
+      - name: Install the toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --target "$TARGET"
+          rustup default stable
+          if [[ "$TARGET" == *musl ]]; then sudo apt-get update && sudo apt-get install -y musl-tools; fi
+
+      - run: cargo build --release --locked --target "$TARGET"
+
+      - name: Try the binary
+        run: |
+          bin="target/$TARGET/release/kaps"
+          export KAPS_PASSWORD='Smoke-Test-Passw0rd'
+          "$bin" encrypt -i src -o "$RUNNER_TEMP/vault"
+          "$bin" decrypt -i "$RUNNER_TEMP/vault" -o "$RUNNER_TEMP/out"
+          diff -r src "$RUNNER_TEMP/out"
+
+      - name: Package
+        run: |
+          mkdir dist package
+          cp README.md LICENSE.txt CHANGELOG.md package/
+          if [[ "$TARGET" == *windows* ]]; then
+            cp "target/$TARGET/release/kaps.exe" package/
+            (cd package && 7z a "../dist/kaps-$TARGET.zip" ./*)
+          else
+            cp "target/$TARGET/release/kaps" package/
+            tar -czf "dist/kaps-$TARGET.tar.gz" -C package kaps README.md LICENSE.txt CHANGELOG.md
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kaps-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums and package manifests
+        run: |
+          (cd dist && sha256sum kaps-* | tee sha256sums.txt)
+          scripts/packaging.sh "${GITHUB_REF_NAME#v}" dist/sha256sums.txt dist/packaging
+          tar -czf dist/package-manifests.tar.gz -C dist/packaging .
+          rm -r dist/packaging
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The notes are the section of this version in CHANGELOG.md.
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## /{on = index($0, "[" v "]")} on && !/^## /' CHANGELOG.md > notes.md
+          test -s notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "KAPS $GITHUB_REF_NAME" --notes-file notes.md
+
+  action:
+    name: Try the GitHub Action (${{ matrix.os }})
+    needs: publish
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          version: ${{ github.ref_name }}
+      - run: kaps --version | grep -F "${GITHUB_REF_NAME#v}"
+        shell: bash

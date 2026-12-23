@@ -187,3 +187,19 @@ fn a_removed_folder_does_not_block_a_file_that_needs_its_name() {
     sync(&d, &["--delete"]).ok();
     kaps(&["verify", "-i", &d.s("vault")]).ok();
 }
+
+#[test]
+fn renaming_only_the_capitals_of_a_folder_keeps_the_new_version() {
+    let d = setup();
+    d.write("src/Docs/report", "old");
+    sync(&d, &[]).ok();
+    fs::rename(d.path("src/Docs"), d.path("src/docs")).unwrap();
+    d.write("src/docs/report", "the new version");
+    d.write("src/docs/other", "new file");
+    sync(&d, &[]).ok();
+    let v = kaps(&["verify", "-i", &d.s("vault"), "--json"]).ok().json();
+    assert_eq!(v["unknown"].as_array().map(Vec::len), Some(0), "{v}");
+    kaps(&["decrypt", "-i", &d.s("vault"), "-o", &d.s("out")]).ok();
+    assert_eq!(d.read("out/docs/report"), b"the new version");
+    assert_eq!(d.read("out/docs/other"), b"new file");
+}

@@ -2,11 +2,14 @@
 use crate::error::{IoContext, KapsError, Result};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashSet,
     fs, io,
     io::{BufWriter, Write},
     path::{Path, PathBuf},
+    sync::Mutex,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+use tempfile::TempPath;
 
 #[derive(Clone, Copy, Default)]
 pub struct WriteOptions {
@@ -21,45 +24,131 @@ pub struct WriteOptions {
 pub fn write_atomic<T>(
     path: &Path, options: WriteOptions, write: impl FnOnce(&mut BufWriter<&mut fs::File>) -> Result<T>,
 ) -> Result<T> {
+    let (tmp, value) = write_tmp(path, options.private, write)?;
+    persist(tmp, path, options.replace)?;
+    Ok(value)
+}
+
+/// Writes a complete file under a temporary name in the folder of `path`.
+fn write_tmp<T>(
+    path: &Path, private: bool, write: impl FnOnce(&mut BufWriter<&mut fs::File>) -> Result<T>,
+) -> Result<(TempPath, T)> {
     let dir = match path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
     };
-    let mut builder = tempfile::Builder::new();
-    builder.prefix(".kaps-").suffix(".tmp");
-    #[cfg(unix)]
-    if !options.private {
-        use std::os::unix::fs::PermissionsExt;
-        builder.permissions(fs::Permissions::from_mode(0o666)); // reduced by the umask
-    }
-    #[cfg(not(unix))]
-    let _ = options.private;
-    let mut tmp = builder.tempfile_in(dir).at(dir)?;
+    let create = |path: &Path| {
+        let mut options = fs::File::options();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, if private { 0o600 } else { 0o666 });
+        #[cfg(not(unix))]
+        let _ = private;
+        options.open(path)
+    };
+    let mut tmp = tempfile::Builder::new().prefix(".kaps-").suffix(".tmp").make_in(dir, create).at(dir)?;
     let mut out = BufWriter::new(tmp.as_file_mut());
     let value = write(&mut out)?;
     out.flush().at(path)?;
     drop(out);
     tmp.as_file().sync_all().at(path)?;
+    Ok((tmp.into_temp_path(), value))
+}
 
-    let mut tmp = Some(tmp.into_temp_path());
-    let mut persist = |replace: bool| {
-        with_retry(|| {
-            let file = tmp.take().expect("put back after every failure");
-            let result = if replace { file.persist(path) } else { file.persist_noclobber(path) };
-            result.map_err(|e| {
-                tmp = Some(e.path);
+/// Gives a temporary file its final name.
+fn persist(mut tmp: TempPath, path: &Path, replace: bool) -> Result<()> {
+    if !replace {
+        let mut file = Some(tmp);
+        let moved = with_retry(|| {
+            file.take().expect("put back after every failure").persist_noclobber(path).map_err(|e| {
+                file = Some(e.path);
                 e.error
             })
-        })
-    };
-    let exists = || path.symlink_metadata().is_ok();
-    match persist(options.replace) {
-        Err(_) if !options.replace && exists() => refuse_overwrite(std::iter::once(path.to_path_buf()))?,
-        // Some network disks cannot rename without replacing.
-        Err(_) if !options.replace => persist(true).at(path)?,
-        other => other.at(path)?,
+        });
+        tmp = match (moved, file) {
+            (Err(_), Some(tmp)) => tmp,
+            _ => return Ok(()),
+        };
+        // Some network disks cannot rename without replacing, so there it is checked first.
+        refuse_overwrite(std::iter::once(path.to_path_buf()))?;
     }
-    Ok(value)
+    rename(&tmp, path)?;
+    let _ = tmp.keep(); // already renamed: nothing to clean up
+    Ok(())
+}
+
+/// Identifies a file whatever name is used to reach it.
+#[cfg(unix)]
+pub fn file_id(path: &Path) -> Option<FileId> {
+    use std::os::unix::fs::MetadataExt;
+    path.symlink_metadata().ok().map(|m| (m.dev(), m.ino()))
+}
+#[cfg(unix)]
+pub type FileId = (u64, u64);
+
+#[cfg(not(unix))]
+pub fn file_id(path: &Path) -> Option<FileId> {
+    fs::canonicalize(path).ok()
+}
+#[cfg(not(unix))]
+pub type FileId = PathBuf;
+
+/// Restores files into a folder without losing any: on some disks two names are the same,
+/// such as `Makefile` and `makefile`. Only the disk knows, so it is asked every time.
+pub struct Restorer {
+    replace: bool,
+    written: Mutex<HashSet<FileId>>,
+    renamed: Mutex<Vec<String>>,
+}
+
+impl Restorer {
+    pub fn new(replace: bool) -> Self {
+        Self { replace, written: Default::default(), renamed: Default::default() }
+    }
+
+    /// Creates a folder. All of them go before the files.
+    pub fn dir(&self, path: &Path) -> Result<()> {
+        fs::create_dir_all(path).at(path)?;
+        self.written.lock().expect("no panics while locked").extend(file_id(path));
+        Ok(())
+    }
+
+    /// Writes a file and returns its path, which has a number if its name was taken.
+    pub fn file(
+        &self, path: &Path, name: &str, write: impl FnOnce(&mut BufWriter<&mut fs::File>) -> Result<()>,
+    ) -> Result<PathBuf> {
+        let (tmp, ()) = write_tmp(path, true, write)?;
+        let mut written = self.written.lock().expect("no panics while locked");
+        let exists = |p: &Path| p.symlink_metadata().is_ok();
+        let ours = || file_id(path).is_some_and(|id| written.contains(&id));
+        let mut target = path.to_path_buf();
+        if exists(path) && (!self.replace || ours()) {
+            target = (2..).map(|n| numbered(path, n)).find(|p| !exists(p)).expect("some number is free");
+            let new = target.file_name().unwrap_or_default().to_string_lossy();
+            self.renamed.lock().expect("no panics while locked").push(format!("{name} -> {new}"));
+        }
+        persist(tmp, &target, self.replace)?;
+        written.extend(file_id(&target));
+        Ok(target)
+    }
+
+    /// The files that needed another name, as `old/name -> new name`.
+    pub fn into_renamed(self) -> Vec<String> {
+        let mut renamed = self.renamed.into_inner().expect("no panics while locked");
+        renamed.sort();
+        renamed
+    }
+}
+
+/// `photo.jpg` -> `photo (2).jpg`
+fn numbered(path: &Path, n: u32) -> PathBuf {
+    let mut name = path.file_stem().unwrap_or_default().to_os_string();
+    name.push(format!(" ({n})"));
+    if let Some(extension) = path.extension() {
+        name.push(".");
+        name.push(extension);
+    }
+    path.with_file_name(name)
 }
 
 /// Renames over an existing file.

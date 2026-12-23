@@ -18,13 +18,14 @@ use crate::{
         unb64, Key,
     },
     error::{IoContext, KapsError, Result},
-    fsutil::{self, printable, safe_join, FileMeta, WriteOptions},
+    fsutil::{self, file_id, printable, safe_join, FileMeta, Restorer, WriteOptions},
 };
 use rayon::prelude::*;
 use scan::{Found, Scan};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    cell::LazyCell,
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs::{self, File, TryLockError},
     io::{BufReader, BufWriter, Read, Write},
     path::{Path, PathBuf},
@@ -218,12 +219,19 @@ impl Vault {
                 }
             }
         }
+        // On some disks a file still answers to its old name after changing its capitals.
+        let present = LazyCell::new(|| -> HashSet<_> {
+            found.files.values().filter_map(|file| file_id(&file.path)).collect()
+        });
+        let renamed = |rel: &str| {
+            safe_join(&found.root, rel).ok().and_then(|p| file_id(&p)).is_some_and(|id| present.contains(&id))
+        };
         for rel in self.index.files.keys().filter(|rel| !found.files.contains_key(*rel)) {
             // A name cannot be a file and a folder at once, so the source wins.
             let replaced = found.dirs.contains(rel) || ancestors(rel).any(|a| found.files.contains_key(a));
             // A folder that became a link was skipped, not deleted: keep its backup.
             let skipped = found.skipped.iter().any(|s| s == rel || ancestors(rel).any(|a| a == s));
-            let list = if replaced || (options.delete && !skipped) {
+            let list = if replaced || renamed(rel) || (options.delete && !skipped) {
                 &mut report.removed
             } else {
                 &mut report.missing
@@ -262,56 +270,28 @@ impl Vault {
         if !force {
             fsutil::refuse_overwrite(self.index.files.keys().filter_map(|rel| safe_join(output, rel).ok()))?;
         }
-        fs::create_dir_all(output).at(output)?;
-        for path in self.index.dirs.iter().filter_map(|dir| safe_join(output, dir).ok()) {
-            fs::create_dir_all(&path).at(&path)?;
+        let files = Restorer::new(force);
+        files.dir(output)?;
+        let parents = self.index.files.keys().flat_map(|rel| ancestors(rel));
+        let dirs: BTreeSet<&str> = self.index.dirs.iter().map(String::as_str).chain(parents).collect();
+        for path in dirs.iter().filter_map(|dir| safe_join(output, dir).ok()) {
+            files.dir(&path)?;
         }
-
-        // `Makefile` and `makefile` are a single file on some disks. The second one waits
-        // until the first is there, which shows whether they are the same.
-        let mut first: HashMap<String, &String> = HashMap::new();
-        let (mut normal, mut repeated) = (Vec::new(), Vec::new());
-        for (rel, entry) in &self.index.files {
-            match first.get(&rel.to_lowercase()) {
-                Some(other) => repeated.push((rel, entry, *other)),
-                None => {
-                    first.insert(rel.to_lowercase(), rel);
-                    normal.push((rel, entry));
-                }
-            }
-        }
-        let options = WriteOptions { private: true, replace: force };
-        let restore = |rel: &str, entry: &Entry| -> Result<()> {
-            let path = safe_join(output, rel)?;
-            let parent = path.parent().expect("joined paths have a parent");
-            fs::create_dir_all(parent).at(parent)?;
-            fsutil::write_atomic(&path, options, |out| self.read_entry(entry, out, progress))?;
-            entry.meta.apply(&path)?;
-            progress.file("restored", rel);
-            Ok(())
-        };
-        let mut results: Vec<_> =
-            normal.into_par_iter().map(|(rel, entry)| (rel.clone(), restore(rel, entry))).collect();
-        let real = |rel: &str| safe_join(output, rel).ok().and_then(|p| fs::canonicalize(p).ok());
-        let mut clashes = Vec::new();
-        for (rel, entry, other) in repeated {
-            if real(rel).is_some_and(|path| real(other) == Some(path)) {
-                clashes.push(printable(rel));
-            } else {
-                results.push((rel.clone(), restore(rel, entry)));
-            }
-        }
-        report_damaged(
-            damaged_files(results)?,
+        let results = self.index.files.par_iter().map(|(rel, entry)| {
+            let result = safe_join(output, rel).and_then(|path| {
+                let path = files.file(&path, rel, |out| self.read_entry(entry, out, progress))?;
+                entry.meta.apply(&path)?;
+                progress.file("restored", rel);
+                Ok(())
+            });
+            (rel.clone(), result)
+        });
+        report_restored(
+            damaged_files(results.collect())?,
+            files.into_renamed(),
             "could not be restored because it is damaged or missing",
             "could not be restored because they are damaged or missing",
-        )?;
-        if clashes.is_empty() {
-            return Ok(());
-        }
-        let list = clashes.join(", ");
-        let what = format!("this disk cannot hold names that differ only in capitals; not restored: {list}");
-        Err(KapsError::Io(what, std::io::ErrorKind::AlreadyExists.into()))
+        )
     }
 
     /// Checks every file without writing anything.
@@ -324,9 +304,10 @@ impl Vault {
             (rel.clone(), result)
         });
         let damaged = damaged_files(results.collect())?;
-        let known: HashSet<&str> = self.index.files.values().map(|e| e.stored.as_str()).collect();
+        // The folder of a file may have been created with other capitals.
+        let known: HashSet<String> = self.index.files.values().map(|e| e.stored.to_lowercase()).collect();
         let mut unknown = self.stored_files(EXT)?;
-        unknown.retain(|f| !known.contains(f.as_str()));
+        unknown.retain(|f| !known.contains(&f.to_lowercase()));
         Ok(VerifyReport { files: self.index.files.len() as u64, bytes: self.bytes(), damaged, unknown })
     }
 
@@ -711,6 +692,25 @@ fn damaged_files(results: Vec<(String, Result<()>)>) -> Result<Vec<String>> {
     Ok(damaged)
 }
 
+/// The result of restoring: what was lost, and what could not keep its name.
+pub fn report_restored(damaged: Vec<String>, renamed: Vec<String>, one: &str, many: &str) -> Result<()> {
+    let result = report_damaged(damaged, one, many);
+    if renamed.is_empty() {
+        return result;
+    }
+    let list: Vec<_> = renamed.iter().map(|r| format!("\n  {}", printable(r))).collect();
+    let note = format!("some files got another name, because theirs was taken:{}", list.concat());
+    Err(match result {
+        Err(KapsError::Integrity { message, files }) => {
+            KapsError::Integrity { message: format!("{message}\n{note}"), files }
+        }
+        _ => KapsError::Io(
+            "everything was restored, but not exactly".into(),
+            std::io::Error::new(std::io::ErrorKind::AlreadyExists, note),
+        ),
+    })
+}
+
 pub fn report_damaged(files: Vec<String>, one: &str, many: &str) -> Result<()> {
     if files.is_empty() {
         return Ok(());
@@ -883,17 +883,33 @@ mod tests {
             .unwrap();
     }
 
+    /// Restores a vault where `A` is a copy of `b`, and `B` is a folder.
     #[test]
-    fn names_that_differ_only_in_case_are_never_lost_silently() {
+    fn names_the_disk_cannot_tell_apart_are_all_restored() {
         for force in [false, true] {
             let f = Fixture::new(false);
             let mut vault = f.open(Access::Write).unwrap();
             let other = vault.index.files["b"].clone();
-            vault.index.files.insert("A".into(), other);
+            vault.index.files.insert("A".into(), other.clone());
+            vault.index.files.insert("B/x".into(), other);
+            vault.index.dirs.insert("B".into());
             let out = f.dir.path().join("out");
+            if force {
+                fs::create_dir(&out).unwrap();
+                fs::write(out.join("a"), "from before").unwrap();
+            }
             let result = vault.restore(&out, force, &Silent);
-            let one_file = fs::read_dir(&out).unwrap().count() == 2; // "b" and one of "a" or "A"
-            assert_eq!(result.is_err(), one_file, "force={force}");
+            let mut found: Vec<_> = fs::read_dir(&out).unwrap().map(|e| e.unwrap().path()).collect();
+            found.retain(|p| p.is_file());
+            let mut found: Vec<_> = found.iter().map(|p| fs::read_to_string(p).unwrap()).collect();
+            found.sort();
+            assert_eq!(found, ["a1", "b1", "b1"], "force={force} {result:?}");
+            let same = out.join("b").is_dir();
+            assert_eq!(result.is_err(), same, "force={force} {result:?}");
+            if let Err(e) = result {
+                assert_eq!(e.exit_code(), 1);
+                assert!(e.to_string().contains("(2)"), "{e}");
+            }
         }
     }
 

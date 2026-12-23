@@ -33,5 +33,7 @@ otras personas y para guardar cifrados en Git los secretos de un proyecto.
 ## Plataformas
 
 Hay binarios para Windows (x86_64), Linux y macOS (x86_64 y ARM64). Puedes mover las bóvedas de un sistema a
-otro. Si un disco no admite un nombre, `decrypt` te dice cuál es y restaura los demás. Ocurre con nombres como
-`a:b` en Windows, y con `Makefile` junto a `makefile` en Windows y macOS.
+otro. Si un disco no admite un nombre, `decrypt` te avisa y sigue con los demás:
+
+- `Makefile` y `makefile` son el mismo nombre en Windows y macOS. El segundo se restaura como `makefile (2)`.
+- `a:b` no es válido en Windows, así que allí se omite ese archivo.

@@ -75,3 +75,13 @@ fn rekey_changes_the_password_of_a_file() {
     kaps(&["verify", "-i", &d.s("f.kaps")]).fails(3);
     assert_eq!(kaps_as(OTHER, &["decrypt", "-i", &d.s("f.kaps"), "-o", "-"], b"").ok().stdout, b"data");
 }
+
+#[test]
+fn a_file_can_be_replaced_by_its_encrypted_version() {
+    let d = Dir::new();
+    d.write("f", "data");
+    kaps(&["encrypt", "-i", &d.s("f"), "-o", &d.s("f"), "--force"]).ok();
+    assert_ne!(d.read("f"), b"data");
+    kaps(&["decrypt", "-i", &d.s("f"), "-o", &d.s("f"), "--force"]).ok();
+    assert_eq!(d.read("f"), b"data");
+}

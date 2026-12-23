@@ -53,3 +53,18 @@ fn never_restores_inside_a_0_1_0_vault() {
     let _ = std::fs::remove_dir_all(&inside);
     assert!(code == 2 && !created, "exit {code}");
 }
+
+#[test]
+fn links_in_a_0_1_0_vault_are_reported() {
+    let d = Dir::new();
+    for (path, data) in tree(Path::new(&fixture("v1-vault"))) {
+        if let Some(data) = data {
+            d.write(&format!("vault/{path}"), data);
+        }
+    }
+    std::fs::rename(d.path("vault/sub"), d.path("moved")).unwrap();
+    link_dir(&d.path("moved"), &d.path("vault/sub"));
+    let args = ["decrypt", "-i", &d.s("vault"), "-o", &d.s("out"), "-p", "Fixture-Passw0rd"];
+    let out = kaps(&args).fails(4);
+    assert!(out.stderr.contains("sub"), "{}", out.stderr);
+}

@@ -33,5 +33,7 @@ other people, and for keeping a project's secrets encrypted in Git.
 ## Platforms
 
 Ready-made binaries for Windows (x86_64), Linux and macOS (x86_64 and ARM64). Vaults can be moved between
-systems. If a disk cannot hold a name, `decrypt` tells you which one and restores the rest. It happens with names
-such as `a:b` on Windows, and with `Makefile` next to `makefile` on Windows and macOS.
+systems. If a disk cannot hold a name, `decrypt` tells you and carries on with the rest:
+
+- `Makefile` and `makefile` are the same name on Windows and macOS. The second one is restored as `makefile (2)`.
+- `a:b` is not valid on Windows, so that file is skipped there.

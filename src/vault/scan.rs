@@ -27,6 +27,7 @@ pub struct Found {
 /// Paths are relative to the source and always use `/`.
 #[derive(Default)]
 pub struct Scan {
+    pub root: PathBuf,
     pub files: BTreeMap<String, Found>,
     pub dirs: BTreeSet<String>,
     /// Symbolic links and special files, which are not encrypted.
@@ -88,6 +89,7 @@ pub fn scan(source: &Path, vault: &Path, options: &ScanOptions) -> Result<Scan> 
         }
     }
     found.skipped.sort();
+    found.root = source;
     Ok(found)
 }
 

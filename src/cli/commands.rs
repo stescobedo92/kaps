@@ -139,8 +139,9 @@ pub fn decrypt(args: DecryptArgs, ui: &Ui) -> Result<()> {
         let password = args.unlock.password(ui)?;
         let done = legacy::decrypt(&args.input, &args.output, &password, args.force)?;
         ui.warn("this vault uses the 0.1.0 format, which cannot detect modified files or, rarely, a wrong password; check the result and encrypt it again");
-        vault::report_damaged(
+        vault::report_restored(
             done.failed,
+            done.renamed,
             "was not restored because it is damaged or did not come from kaps",
             "were not restored because they are damaged or did not come from kaps",
         )?;
